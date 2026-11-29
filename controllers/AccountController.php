@@ -13,6 +13,7 @@ class AccountController extends BaseController
         $userEmail = (string) ($_SESSION['user']['email'] ?? '');
         $tab = $_GET['tab'] ?? 'profile';
         $orders = [];
+        $allOrders = [];
         $orderDetails = [];
         $returnRequest = null;
         $cancellationRequest = null;

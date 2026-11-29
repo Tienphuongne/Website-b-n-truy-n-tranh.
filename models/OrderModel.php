@@ -2,6 +2,35 @@
 
 class OrderModel extends BaseModel
 {
+    public function ensureReturnWorkflow()
+    {
+        $this->execute(
+            "CREATE TABLE IF NOT EXISTS return_requests (
+                id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                order_id BIGINT UNSIGNED NOT NULL,
+                reason VARCHAR(40) NOT NULL,
+                description TEXT NULL,
+                status ENUM('pending', 'approved', 'rejected', 'cancelled') NOT NULL DEFAULT 'pending',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reviewed_at DATETIME NULL,
+                CONSTRAINT fk_return_requests_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+                INDEX idx_return_requests_status_created (status, created_at),
+                INDEX idx_return_requests_order (order_id)
+            ) ENGINE=InnoDB"
+        );
+
+        $this->execute(
+            "CREATE TABLE IF NOT EXISTS return_request_media (
+                id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                request_id BIGINT UNSIGNED NOT NULL,
+                media_type ENUM('image', 'video') NOT NULL,
+                file_path VARCHAR(500) NOT NULL,
+                CONSTRAINT fk_return_request_media_request FOREIGN KEY (request_id) REFERENCES return_requests(id) ON DELETE CASCADE,
+                INDEX idx_return_request_media_request (request_id)
+            ) ENGINE=InnoDB"
+        );
+    }
+
     public function ensureCancellationWorkflow()
     {
         $this->execute(
@@ -347,6 +376,8 @@ class OrderModel extends BaseModel
 
     public function getForUser($userId, $email = '')
     {
+        $this->ensureReturnWorkflow();
+
         return $this->execute(
             "SELECT o.id, o.total_amount, o.status, o.created_at, o.coupon_id,
                     c.code AS coupon_code, o.discount_amount, o.shipping_fee,
@@ -559,15 +590,7 @@ class OrderModel extends BaseModel
 
     public function getReturnRequestForUser($orderId, $userId, $email = '')
     {
-        $tableExists = $this->execute(
-            "SELECT COUNT(*)
-             FROM information_schema.TABLES
-             WHERE TABLE_SCHEMA = DATABASE()
-               AND TABLE_NAME = 'return_requests'"
-        )->fetchColumn();
-        if (!(bool) $tableExists) {
-            return null;
-        }
+        $this->ensureReturnWorkflow();
 
         $request = $this->execute(
             "SELECT rr.id, rr.reason, rr.description, rr.status, rr.created_at, rr.reviewed_at
