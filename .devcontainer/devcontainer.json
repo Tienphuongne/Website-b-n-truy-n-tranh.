@@ -1,0 +1,16 @@
+{
+  "name": "TruyenThuVi PHP and MySQL",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "forwardPorts": [80],
+  "portsAttributes": {
+    "80": {
+      "label": "TruyenThuVi",
+      "onAutoForward": "openBrowser",
+      "visibility": "public"
+    }
+  },
+  "postCreateCommand": "php .devcontainer/init-demo-data.php",
+  "shutdownAction": "stopCompose"
+}
