@@ -38,6 +38,36 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 
 Nếu chưa cấu hình `DB_NAME` hoặc database chưa khả dụng, trang cửa hàng vẫn hiển thị layout và empty state. Không có dữ liệu giả được tự tạo.
 
+## Làm việc nhóm và môi trường dùng chung
+
+Khi thành viên làm ở nhiều nơi, hãy triển khai **một bản ứng dụng staging duy nhất** trên máy chủ web có HTTPS và URL truy cập được từ Internet. Cả nhóm mở URL đó bằng trình duyệt; không cần cài XAMPP/Laragon để xem dữ liệu dùng chung. Ứng dụng, MySQL và `assets/uploads/` nên cùng nằm trên máy chủ staging. Không mở cổng MySQL trực tiếp ra Internet.
+
+### Dùng GitHub Codespaces cho demo nhóm
+
+Repository có cấu hình `.devcontainer/` để chạy PHP 8.3/Apache và MySQL trong một Codespace. Mở repository trên GitHub, chọn **Code → Codespaces → Create codespace on main**. Codespace sẽ tạo schema và nạp catalog demo lần đầu; database này tách biệt với MySQL XAMPP và không sửa dữ liệu local.
+
+Port 80 được cấu hình **Public**, vì vậy người có URL có thể xem website mà không cần PIN hay đăng nhập GitHub. URL có dạng `https://<codespace-name>-80.app.github.dev`; dùng lại chính Codespace đó để giữ hostname ổn định. Codespace phải đang chạy để website truy cập được; nếu tự dừng do idle, khởi động lại Codespace đã tạo, đừng xóa rồi tạo Codespace mới. Ảnh tải lên nằm trong Codespace và không đồng bộ ngược về XAMPP.
+
+Quota được tính cho tài khoản sở hữu Codespace. GitHub Free cá nhân hiện gồm 120 giờ compute và 15 GB-month storage mỗi kỳ thanh toán; tài khoản tổ chức không có quota miễn phí Codespaces. Khi hết quota, mức sử dụng có thể bị chặn nếu tài khoản chưa bật thanh toán. Kiểm tra **Settings → Billing → Codespaces** trước khi dùng. Chỉ dùng dữ liệu demo trên port Public; không nạp thông tin khách hàng thật. Nếu cần giữ dữ liệu Codespaces lâu dài, sao lưu database riêng.
+
+Trên host staging, tạo `.env` riêng (không commit) với cấu hình tương tự dưới đây; thay domain, database, username và password theo host:
+
+```text
+APP_BASE_URL=https://staging.example.com/
+APP_ENV=production
+DB_HOST=localhost
+DB_PORT=3306
+DB_USERNAME=manga_app
+DB_PASSWORD=<mat-khau-dat-rieng-tren-host>
+DB_NAME=manga_house
+```
+
+- Dùng nhánh `main` làm nguồn code chuẩn. Mỗi thành viên làm trên nhánh riêng, push lên GitHub, merge thay đổi đã kiểm tra vào `main`, rồi deploy phiên bản `main` lên staging. Việc merge/pull code không tự đồng bộ database; staging phải chạy đúng phiên bản code đã deploy.
+- MySQL chỉ cho phép kết nối từ ứng dụng trên host hoặc mạng private; tài khoản ứng dụng không dùng `root` và chỉ có quyền cần thiết. Không commit `.env`, mật khẩu hoặc bản dump chứa dữ liệu cá nhân lên GitHub.
+- Nếu muốn giữ database hiện tại, sao lưu/xuất database `manga_house` hiện có, chuyển bản dump an toàn lên host, rồi import vào database staging. Trước khi cập nhật schema, tạo thêm bản sao lưu; chạy từng migration còn thiếu **một lần trên staging**, không chạy đồng thời từ nhiều máy. Không chạy `database/seed.php` trên database đang dùng: script này xóa và nạp lại các bảng danh mục/sản phẩm.
+- Khi mọi người truy cập cùng bản staging, file tải lên được lưu trên cùng `assets/uploads/`. Bảo đảm thư mục này có quyền ghi và nằm trên storage bền vững có backup. Nếu triển khai nhiều web server, cần chuyển uploads sang object storage hoặc storage dùng chung.
+- Mỗi máy XAMPP/Laragon local vẫn là môi trường riêng. Dùng chúng để phát triển; để xem dữ liệu và chức năng chung, mở URL staging. Không trỏ các máy cá nhân vào database Internet công khai.
+
 ## Các route
 
 Các URL thân thiện như `/products`, `/product/detail/1`, `/cart`, `/checkout`, `/account`, `/admin` được rewrite về `index.php`. Có thể truy cập qua query `?action=products` nếu môi trường không bật rewrite.

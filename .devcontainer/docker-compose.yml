@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command:
+      - sh
+      - -c
+      - chown -R www-data:www-data /workspace/assets/uploads && exec apache2-foreground
+    volumes:
+      - ..:/workspace:cached
+    ports:
+      - "80:80"
+    environment:
+      APP_ENV: local
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USERNAME: manga_app
+      DB_PASSWORD: codespaces-local-only
+      DB_NAME: manga_house
+      AI_API_KEY: ""
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: manga_house
+      MYSQL_USER: manga_app
+      MYSQL_PASSWORD: codespaces-local-only
+      MYSQL_ROOT_PASSWORD: codespaces-root-only
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql-data:
