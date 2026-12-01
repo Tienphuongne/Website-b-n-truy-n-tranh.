@@ -5,8 +5,8 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 ## Chạy dự án
 
 1. Cấu hình Apache để thư mục dự án là document root và bật `mod_rewrite`/AllowOverride để dùng `.htaccess`.
-2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với website đã cài đặt, chạy thêm `database/migrations/20261121_create_return_requests.sql`, `database/migrations/20261128_create_review_media.sql` và `database/migrations/20261128_allow_return_request_cancellation.sql`.
-3. Cấu hình biến môi trường cho tiến trình PHP:
+2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql` và `20261128_create_review_media.sql`. Không import lại schema lên database đang có dữ liệu.
+3. Mỗi máy tạo file `.env` riêng bằng cách sao chép `.env.example` (PowerShell: `Copy-Item .env.example .env`), rồi cấu hình biến môi trường cho tiến trình PHP:
 
    ```text
    DB_HOST=localhost
@@ -20,7 +20,9 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
    AI_MODEL_FALLBACKS=gemini-3.1-flash-lite,gemini-flash-latest
    ```
 
-   Có thể khai báo trực tiếp trong file `.env` (xem `.env.example`). Các biến có sẵn trong môi trường hệ thống/Apache được ưu tiên hơn `.env`. Không đẩy API key thật lên Git.
+   Các biến môi trường do Apache/hệ điều hành cung cấp được ưu tiên hơn `.env`. `.htaccess` không đặt sẵn thông tin MySQL; do đó `.env` được dùng nếu Apache không khai báo các biến này. Không đẩy `.env` hoặc API key thật lên Git.
+
+   Nếu cả nhóm thực sự dùng chung một MySQL server, mọi máy phải cấu hình cùng địa chỉ server có thể truy cập được, cổng và database. `localhost`/`127.0.0.1` luôn trỏ về chính máy đang chạy ứng dụng, không phải máy thành viên khác. MySQL server cần cho phép kết nối từ mạng nội bộ; không mở cổng database trực tiếp ra Internet. Nếu mỗi người dùng MySQL cài kèm XAMPP/Laragon thì đó là các database độc lập, dù cùng đặt tên `manga_house`.
 
    Khi triển khai tại domain root, đặt `APP_BASE_URL` thành URL root có dấu `/` cuối. Không lưu thông tin mật khẩu thật trong Git.
 
@@ -31,6 +33,8 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
    ```
 
 5. Ảnh bìa có thể đặt trong `assets/uploads/`; lưu đường dẫn tương đối trong `products.cover_image`. Ngoài ra trang quản trị hỗ trợ tải ảnh trực tiếp (JPG/PNG/WEBP/GIF, tối đa 5MB) vào `assets/uploads/products/`, nên thư mục `assets/uploads/` cần quyền ghi của tiến trình PHP. Để nhận video trả hàng tối đa 50MB cùng 4 ảnh, cấu hình PHP `upload_max_filesize=50M`, `post_max_size=75M` và `max_file_uploads=5` trở lên.
+
+   Database chỉ lưu đường dẫn ảnh/video, không lưu nội dung file. File tải lên trong `assets/uploads/` không được đồng bộ qua Git (ngoại trừ ảnh mẫu được theo dõi), nên bản clone khác có thể thiếu file dù cùng database. Không commit ảnh/video người dùng; với môi trường nhóm hoặc production, dùng kho file dùng chung riêng và giữ nguyên đường dẫn tương đối trong database.
 
 Nếu chưa cấu hình `DB_NAME` hoặc database chưa khả dụng, trang cửa hàng vẫn hiển thị layout và empty state. Không có dữ liệu giả được tự tạo.
 

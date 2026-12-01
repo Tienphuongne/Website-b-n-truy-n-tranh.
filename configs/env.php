@@ -1,12 +1,5 @@
 <?php
 
-$configuredBaseUrl = getenv('APP_BASE_URL');
-if ($configuredBaseUrl === false || $configuredBaseUrl === '') {
-    $scriptDirectory = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
-    $configuredBaseUrl = ($scriptDirectory === '/' ? '' : rtrim($scriptDirectory, '/')) . '/';
-}
-define('BASE_URL', rtrim($configuredBaseUrl, '/') . '/');
-
 define('PATH_ROOT',         __DIR__ . '/../');
 
 // Nạp biến từ file .env. Biến đã có trong môi trường (vd. SetEnv của Apache)
@@ -39,6 +32,13 @@ if (is_readable($dotenvPath)) {
     }
     unset($dotenvLine, $dotenvName, $dotenvValue, $dotenvPath);
 }
+
+$configuredBaseUrl = getenv('APP_BASE_URL');
+if ($configuredBaseUrl === false || $configuredBaseUrl === '') {
+    $scriptDirectory = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    $configuredBaseUrl = ($scriptDirectory === '/' ? '' : rtrim($scriptDirectory, '/')) . '/';
+}
+define('BASE_URL', rtrim($configuredBaseUrl, '/') . '/');
 
 define('PATH_VIEW',         PATH_ROOT . 'views/');
 
