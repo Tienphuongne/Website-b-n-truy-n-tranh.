@@ -1197,6 +1197,37 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
 .cart-notification.is-visible { animation: cartToastIn .34s cubic-bezier(.2, .9, .25, 1.2) both; }
 .cart-notification.is-hiding { animation: none; }
 
+/* ---------- Checkout: chọn Tỉnh / Quận ---------- */
+.address-select-wrap { position: relative; }
+.address-select-wrap .address-select-icon { color: var(--accent); font-size: 16px; left: 13px; line-height: 1; pointer-events: none; position: absolute; top: 50%; transform: translateY(-50%); transition: color .18s ease, transform .18s ease; z-index: 1; }
+.checkout-card .address-select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: #fffdfb;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f05a35' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 13px center;
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+    border: 1px solid #e8ded8;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(70,45,30,.04);
+    color: #34363b;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 46px;
+    padding-left: 38px;
+    padding-right: 40px;
+    transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.checkout-card .address-select:hover { background-color: #fff; border-color: #f1c2b0; }
+.checkout-card .address-select:focus { background-color: #fff; border-color: #f08e70; box-shadow: 0 0 0 4px rgba(240,90,53,.12); outline: 0; }
+.checkout-card .address-select:active { transform: scale(.995); }
+.checkout-card .address-select option { background: #fffdfb; color: #34363b; padding: 10px 12px; }
+.checkout-card .address-select option:first-child { color: #9aa0a6; }
+.checkout-card .address-select option:checked { background: #fff0e8; color: var(--accent-dark); font-weight: 700; }
+.checkout-card .address-select-wrap:focus-within .address-select-icon { color: var(--accent-dark); transform: translateY(-50%) scale(1.08); }
+
 @media (prefers-reduced-motion: reduce) {
     .trust-strip::before, .section-tint::before,
     .btn-primary::after,
@@ -1206,5 +1237,6 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
     .promo-shine::before,
     .hero-carousel .hero-slide.is-active .hero-background::before,
     .cart-count.is-bumped, .cart-notification.is-visible { animation: none !important; }
+    .checkout-card .address-select, .address-select-wrap .address-select-icon { transition: none !important; }
 }
 
