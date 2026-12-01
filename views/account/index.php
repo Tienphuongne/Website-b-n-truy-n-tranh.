@@ -2,6 +2,9 @@
     <div class="page-heading"><div><span class="eyebrow">TRUYENTHUVI</span><h1>Tài khoản của tôi</h1></div>
         <form action="<?= e(url('logout')) ?>" method="post"><?= csrf_field() ?><button class="btn btn-outline-secondary" type="submit">Đăng xuất</button></form>
     </div>
+    <?php if (!empty($databaseError)): ?>
+        <div class="alert alert-warning" role="alert"><?= e($databaseError) ?></div>
+    <?php endif; ?>
     <div class="account-layout">
         <nav class="account-nav" aria-label="Tài khoản">
             <a class="<?= $tab === 'profile' ? 'active' : '' ?>" href="<?= e(url('account')) ?>">Thông tin cá nhân</a>
@@ -378,6 +381,14 @@
                     'completed' => 'Đơn hàng đã hoàn tất',
                     'cancelled' => 'Đơn hàng đã được hủy',
                 ];
+                $notificationStatusFilters = [
+                    'pending' => 'pending',
+                    'confirmed' => 'pickup',
+                    'picked_up' => 'picked_up',
+                    'shipping' => 'shipping',
+                    'completed' => 'review',
+                    'cancelled' => 'cancelled',
+                ];
                 ?>
                 <?php if ($allOrders): ?>
                     <div class="account-notification-list">
@@ -392,7 +403,7 @@
                                     <strong><?= e($notificationLabels[$orderStatus] ?? 'Cập nhật đơn hàng') ?></strong>
                                     <p>Mã đơn #<?= (int) $order['id'] ?> · <?= e($orderDate) ?></p>
                                 </div>
-                                <a href="<?= e(url('account?tab=orders&status=' . rawurlencode($orderStatusFilter) . '&order=' . (int) $order['id'])) ?>">Xem</a>
+                                <a href="<?= e(url('account?tab=orders&status=' . rawurlencode($notificationStatusFilters[$orderStatus] ?? $orderStatus) . '&order=' . (int) $order['id'])) ?>">Xem</a>
                             </article>
                         <?php endforeach; ?>
                     </div>
