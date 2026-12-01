@@ -268,7 +268,9 @@ a { transition: color .15s ease; }
     .account-nav { flex-direction: row; flex-wrap: wrap; }
     .account-nav a { flex: 1 1 auto; text-align: center; }
     .editorial-hero { padding: 30px 26px; }
-    .editorial-hero::after { display: none; }
+    .editorial-hero::after { 
+        content: none ;
+        display: none; }
     .hero-carousel .hero-content, .hero-carousel .hero-slides { height: 530px; min-height: 530px; }
     .hero-carousel .hero-controls { max-width: 960px; }
 }
