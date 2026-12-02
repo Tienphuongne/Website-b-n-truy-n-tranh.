@@ -279,6 +279,21 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
     <?php endif; ?>
 </section>
 
+<?php if (!empty($recentlyViewed)): ?>
+<section class="container section-space">
+    <div class="section-heading">
+        <div><span class="eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đã xem gần đây</h2></div>
+        <div class="d-flex gap-3 align-items-center">
+            <a class="text-link" href="<?= e(url('recently-viewed/clear')) ?>">Xóa lịch sử</a>
+            <a class="text-link" href="<?= e(url('products')) ?>">Khám phá thêm <span aria-hidden="true">→</span></a>
+        </div>
+    </div>
+    <div class="product-grid">
+        <?php foreach ($recentlyViewed as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?>
+    </div>
+</section>
+<?php endif; ?>
+
 <section class="container newsletter-panel section-space">
     <div><span class="eyebrow">TRUYENTHUVI</span><h2>Chuyện hay đang chờ bạn.</h2><p>Khám phá bộ sưu tập truyện tranh được tuyển chọn cho mọi tâm trạng.</p></div>
     <a class="btn btn-light" href="<?= e(url('products')) ?>">Bắt đầu khám phá <span aria-hidden="true">→</span></a>

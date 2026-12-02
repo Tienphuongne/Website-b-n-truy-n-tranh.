@@ -295,6 +295,7 @@ class AdminModel extends BaseModel
 
     public function getOrderDetail($orderId)
     {
+        (new OrderModel())->ensureTrackingColumns();
         $order = $this->execute(
             'SELECT o.*, c.code AS coupon_code
              FROM orders o

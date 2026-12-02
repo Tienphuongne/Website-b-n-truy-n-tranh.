@@ -121,7 +121,13 @@ class AdminController extends BaseController
                 if ($databaseError === null && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $this->requirePost();
                     if ($key === 'orders' && $task === 'edit') {
-                        (new OrderModel())->updateStatus($id, request_string($_POST, 'status'));
+                        $orderModel = new OrderModel();
+                        $orderModel->updateStatus($id, request_string($_POST, 'status'));
+                        $orderModel->updateTracking(
+                            $id,
+                            limit_text(trim(request_string($_POST, 'shipping_carrier')), 100),
+                            limit_text(trim(request_string($_POST, 'tracking_code')), 120)
+                        );
                     } else {
                         $model->saveRecord(
                             $key,

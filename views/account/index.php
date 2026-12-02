@@ -197,6 +197,10 @@
                                 <div><span>Người nhận</span><strong><?= e($selectedOrder['customer_name']) ?></strong></div>
                                 <div><span>Điện thoại</span><strong><?= e($selectedOrder['phone']) ?></strong></div>
                                 <div><span>Thanh toán</span><strong><?= e($paymentLabels[$selectedOrder['payment_method']] ?? $selectedOrder['payment_method']) ?></strong></div>
+                                <?php if (($selectedOrder['shipping_carrier'] ?? '') !== '' || ($selectedOrder['tracking_code'] ?? '') !== ''): ?>
+                                    <div><span>Đơn vị vận chuyển</span><strong><?= e(($selectedOrder['shipping_carrier'] ?? '') !== '' ? $selectedOrder['shipping_carrier'] : 'Đang cập nhật') ?></strong></div>
+                                    <div><span>Mã vận đơn</span><strong><?= e(($selectedOrder['tracking_code'] ?? '') !== '' ? $selectedOrder['tracking_code'] : 'Đang cập nhật') ?></strong></div>
+                                <?php endif; ?>
                                 <div class="is-wide"><span>Địa chỉ giao hàng</span><strong><?= e($addressLabel) ?></strong></div>
                             </div>
 

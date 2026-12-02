@@ -37,6 +37,8 @@ foreach ($items as $item) {
             <h3>Thông tin đơn hàng</h3>
             <p><span>Trạng thái</span><strong><?= e($statusLabels[$order['status']] ?? $order['status']) ?></strong></p>
             <p><span>Thanh toán</span><strong><?= e($paymentLabels[$order['payment_method']] ?? $order['payment_method']) ?></strong></p>
+            <p><span>Đơn vị vận chuyển</span><strong><?= e(($order['shipping_carrier'] ?? '') !== '' ? $order['shipping_carrier'] : '—') ?></strong></p>
+            <p><span>Mã vận đơn</span><strong><?= e(($order['tracking_code'] ?? '') !== '' ? $order['tracking_code'] : '—') ?></strong></p>
             <p><span>Mã giảm giá</span><strong><?= e($order['coupon_code'] ?: '—') ?></strong></p>
             <p><span>Tài khoản</span><strong><?= $order['user_id'] ? '#' . (int) $order['user_id'] : 'Khách vãng lai' ?></strong></p>
             <p><span>Cập nhật</span><strong><?= e($order['updated_at'] ?: '—') ?></strong></p>
@@ -69,12 +71,24 @@ foreach ($items as $item) {
 
     <form class="admin-order-status-form" method="post" action="<?= e(url('admin/orders/edit?id=' . (int) $order['id'])) ?>">
         <?= csrf_field() ?>
-        <label class="form-label" for="order-status">Cập nhật trạng thái đơn hàng</label>
-        <div class="admin-order-status-row">
-            <select class="form-select" id="order-status" name="status">
-                <?php foreach ($statusLabels as $value => $label): ?><option value="<?= e($value) ?>" <?= $order['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
-            </select>
-            <button class="btn btn-primary" type="submit">Lưu trạng thái</button>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="order-status">Trạng thái đơn hàng</label>
+                <select class="form-select" id="order-status" name="status">
+                    <?php foreach ($statusLabels as $value => $label): ?><option value="<?= e($value) ?>" <?= $order['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="shipping-carrier">Đơn vị vận chuyển</label>
+                <input class="form-control" id="shipping-carrier" name="shipping_carrier" maxlength="100" value="<?= e($order['shipping_carrier'] ?? '') ?>" placeholder="VD: GHN, GHTK, Viettel Post">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="tracking-code">Mã vận đơn</label>
+                <input class="form-control" id="tracking-code" name="tracking_code" maxlength="120" value="<?= e($order['tracking_code'] ?? '') ?>" placeholder="Nhập mã vận đơn">
+            </div>
+        </div>
+        <div class="mt-3">
+            <button class="btn btn-primary" type="submit">Lưu cập nhật</button>
         </div>
     </form>
 </section>

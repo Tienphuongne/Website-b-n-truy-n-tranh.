@@ -72,6 +72,25 @@ class OrderModel extends BaseModel
         }
     }
 
+    public function ensureTrackingColumns()
+    {
+        $columns = $this->execute(
+            "SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'orders'
+               AND COLUMN_NAME IN ('shipping_carrier', 'tracking_code')"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $existing = array_flip(array_map('strval', $columns));
+        if (!isset($existing['shipping_carrier'])) {
+            $this->execute("ALTER TABLE orders ADD COLUMN shipping_carrier VARCHAR(100) NULL AFTER shipping_method");
+        }
+        if (!isset($existing['tracking_code'])) {
+            $this->execute("ALTER TABLE orders ADD COLUMN tracking_code VARCHAR(120) NULL AFTER shipping_carrier");
+        }
+    }
+
     public static function cancellationReasons()
     {
         return [
@@ -303,12 +322,32 @@ class OrderModel extends BaseModel
         }
     }
 
+    public function updateTracking($orderId, $carrier, $trackingCode)
+    {
+        $this->ensureTrackingColumns();
+        $carrier = limit_text(trim((string) $carrier), 100);
+        $trackingCode = limit_text(trim((string) $trackingCode), 120);
+
+        $this->execute(
+            'UPDATE orders
+             SET shipping_carrier = :carrier,
+                 tracking_code = :tracking_code
+             WHERE id = :id',
+            [
+                'carrier' => $carrier !== '' ? $carrier : null,
+                'tracking_code' => $trackingCode !== '' ? $trackingCode : null,
+                'id' => (int) $orderId,
+            ]
+        );
+    }
+
     /**
      * Tra cứu đơn cho khách vãng lai: cần mã đơn VÀ email hoặc số điện thoại
      * trùng với thông tin đã đặt. Chỉ trả về các trường cần thiết cho hỗ trợ.
      */
     public function findForSupport($orderId, $email = '', $phone = '')
     {
+        $this->ensureTrackingColumns();
         $orderId = (int) $orderId;
         $email = trim((string) $email);
         $phone = preg_replace('/\D+/', '', (string) $phone) ?: '';
@@ -330,6 +369,7 @@ class OrderModel extends BaseModel
         $order = $this->execute(
             "SELECT o.id, o.customer_name, o.status, o.created_at, o.total_amount,
                     o.payment_method, o.shipping_fee, o.discount_amount, o.city,
+                    o.shipping_carrier, o.tracking_code,
                     (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count
              FROM orders o
              WHERE o.id = :id AND (" . implode(' OR ', $matches) . ")
@@ -377,11 +417,13 @@ class OrderModel extends BaseModel
     public function getForUser($userId, $email = '')
     {
         $this->ensureReturnWorkflow();
+        $this->ensureTrackingColumns();
 
         return $this->execute(
             "SELECT o.id, o.total_amount, o.status, o.created_at, o.coupon_id,
                     c.code AS coupon_code, o.discount_amount, o.shipping_fee,
-                    o.payment_method, o.customer_name, o.phone, o.address, o.district, o.city,
+                    o.payment_method, o.shipping_method, o.shipping_carrier, o.tracking_code,
+                    o.customer_name, o.phone, o.address, o.district, o.city,
                     rr.status AS return_status,
                     (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count,
                     (SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od WHERE od.order_id = o.id) AS item_quantity

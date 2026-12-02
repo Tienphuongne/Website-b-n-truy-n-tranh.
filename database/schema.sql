@@ -151,6 +151,8 @@ CREATE TABLE orders (
     coupon_id BIGINT UNSIGNED NULL,
     payment_method ENUM('cod', 'bank_transfer') NOT NULL DEFAULT 'cod',
     shipping_method ENUM('standard', 'express') NOT NULL DEFAULT 'standard',
+    shipping_carrier VARCHAR(100) NULL,
+    tracking_code VARCHAR(120) NULL,
     status ENUM('pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
     shipping_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
     discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,

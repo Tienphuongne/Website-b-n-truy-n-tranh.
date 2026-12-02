@@ -314,3 +314,88 @@ document.addEventListener('DOMContentLoaded', function () {
         updateInputType();
     });
 });
+
+
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.querySelector('[data-search-form]');
+    if (!form) return;
+    var input = form.querySelector('[data-search-input]');
+    var box = form.querySelector('[data-search-suggest]');
+    var suggestUrl = form.getAttribute('data-suggest-url');
+    if (!input || !box || !suggestUrl) return;
+
+    var timer = null;
+    var controller = null;
+
+    function hide() {
+        box.hidden = true;
+        box.innerHTML = '';
+    }
+
+    function formatPrice(value) {
+        var number = Number(value || 0);
+        return number.toLocaleString('vi-VN') + '₫';
+    }
+
+    function escapeHtml(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function render(items) {
+        if (!items.length) {
+            box.innerHTML = '<div class="search-suggest-empty">Không tìm thấy truyện phù hợp.</div>';
+            box.hidden = false;
+            return;
+        }
+        box.innerHTML = items.map(function (item) {
+            var cover = item.cover
+                ? '<img class="search-suggest-cover" src="' + escapeHtml(item.cover) + '" alt="" loading="lazy">'
+                : '<span class="search-suggest-cover search-suggest-cover-fallback" aria-hidden="true">✦</span>';
+            var oldPrice = item.original_price && item.original_price > item.price
+                ? '<del>' + formatPrice(item.original_price) + '</del>'
+                : '';
+            var author = item.author ? '<small>' + escapeHtml(item.author) + '</small>' : '';
+            return '<a class="search-suggest-item" href="' + escapeHtml(item.url) + '">' +
+                cover +
+                '<span class="search-suggest-info"><strong>' + escapeHtml(item.name) + '</strong>' + author + '</span>' +
+                '<span class="search-suggest-price"><b>' + formatPrice(item.price) + '</b>' + oldPrice + '</span>' +
+            '</a>';
+        }).join('');
+        box.hidden = false;
+    }
+
+    input.addEventListener('input', function () {
+        var q = input.value.trim();
+        clearTimeout(timer);
+        if (controller) controller.abort();
+        if (q.length < 2) {
+            hide();
+            return;
+        }
+        timer = setTimeout(function () {
+            controller = new AbortController();
+            fetch(suggestUrl + '?q=' + encodeURIComponent(q), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: controller.signal
+            })
+                .then(function (res) { return res.ok ? res.json() : { items: [] }; })
+                .then(function (data) { render((data && data.items) || []); })
+                .catch(function (err) {
+                    if (err.name !== 'AbortError') hide();
+                });
+        }, 220);
+    });
+
+    input.addEventListener('focus', function () {
+        if (input.value.trim().length >= 2 && box.innerHTML) box.hidden = false;
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!form.contains(event.target)) hide();
+    });
+
+    input.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') hide();
+    });
+});
+

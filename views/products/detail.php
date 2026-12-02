@@ -91,6 +91,15 @@
                 <div class="product-grid"><?php foreach ($related as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?></div>
             </section>
         <?php endif; ?>
+        <?php if (!empty($recentlyViewed)): ?>
+            <section class="related-section recently-viewed-section">
+                <div class="section-heading">
+                    <div><span class="eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đã xem gần đây</h2><p>Những cuốn truyện bạn vừa xem qua.</p></div>
+                    <a class="text-link" href="<?= e(url('recently-viewed/clear')) ?>">Xóa lịch sử</a>
+                </div>
+                <div class="product-grid"><?php foreach ($recentlyViewed as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?></div>
+            </section>
+        <?php endif; ?>
     <?php else: ?>
         <?php
         $emptyTitle = 'Không tìm thấy truyện';
