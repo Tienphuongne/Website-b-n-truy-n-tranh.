@@ -53,6 +53,7 @@ class ProductsController extends BaseController
         $genres = [];
         $images = [];
         $reviews = [];
+        $userReview = null;
         $related = [];
         $databaseError = null;
 
@@ -64,7 +65,11 @@ class ProductsController extends BaseController
                     $genres = $model->getGenres($id);
                     $images = $model->getImages($id);
                     $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
-                    $reviews = (new ReviewModel())->getApprovedForProduct($id);
+                    $reviewModel = new ReviewModel();
+                    $reviews = $reviewModel->getApprovedForProduct($id);
+                    if (!empty($_SESSION['user']['id'])) {
+                        $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $id);
+                    }
                 }
             }
         } catch (PDOException | RuntimeException $exception) {

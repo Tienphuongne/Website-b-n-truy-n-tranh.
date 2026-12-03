@@ -16,6 +16,9 @@ $columnLabels = [
     'role' => 'Vai trò',
     'product_id' => 'Mã sản phẩm',
     'user_id' => 'Mã người dùng',
+    'product_name' => 'Tên truyện',
+    'reviewer_name' => 'Khách hàng',
+    'review_content' => 'Nội dung nhận xét',
     'order_id' => 'Mã đơn hàng',
     'rating' => 'Điểm đánh giá',
     'reason' => 'Lý do trả hàng',
@@ -89,7 +92,7 @@ $formatPercent = static function ($value) {
 };
 ?>
 <section class="admin-panel">
-    <div class="admin-panel-heading"><div><h2><?= e($resource['title'] ?? 'Danh sách') ?></h2><p>Danh sách dữ liệu hiện có trong cửa hàng.</p></div>
+    <div class="admin-panel-heading"><div><h2><?= e($resource['title'] ?? 'Danh sách') ?></h2><p><?= $resourceKey === 'reviews' ? 'Đánh giá chờ duyệt được ưu tiên hiển thị. Chọn “Duyệt” để duyệt hoặc từ chối nhận xét.' : 'Danh sách dữ liệu hiện có trong cửa hàng.' ?></p></div>
         <?php if (!empty($definition['create'])): ?><a class="btn btn-primary btn-sm" href="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/create')) ?>">+ Thêm mới</a><?php endif; ?>
     </div>
     <div class="admin-list-search"><input type="search" class="form-control" placeholder="Tìm trong danh sách..." data-admin-search><span><?= count($resource['rows'] ?? []) ?> bản ghi</span></div>
@@ -118,7 +121,7 @@ $formatPercent = static function ($value) {
                     <span class="badge bg-secondary">Ngừng hoạt động</span>
                 <?php else: ?>
                 <?php if (!empty($definition['detail'])): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/detail?id=' . (int) $row['id'])) ?>">Xem</a><?php endif; ?>
-                <?php if (!empty($definition['edit'])): ?><a class="btn btn-sm btn-outline-secondary" href="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/edit?id=' . (int) $row['id'])) ?>">Sửa</a><?php endif; ?>
+                <?php if (!empty($definition['edit'])): ?><a class="btn btn-sm btn-outline-secondary" href="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/edit?id=' . (int) $row['id'])) ?>"><?= $resourceKey === 'reviews' && ($row['status'] ?? '') === 'pending' ? 'Duyệt' : 'Sửa' ?></a><?php endif; ?>
                 <?php if (!empty($definition['delete'])): ?><form method="post" action="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/delete')) ?>" data-confirm="Bạn có chắc muốn xóa bản ghi này?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button class="btn btn-sm btn-outline-danger" type="submit">Xóa</button></form><?php endif; ?>
                 <?php endif; ?>
             </td></tr><?php endforeach; ?>
