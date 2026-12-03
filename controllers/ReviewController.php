@@ -13,7 +13,10 @@ class ReviewController extends BaseController
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
         $rating = filter_input(INPUT_POST, 'rating', FILTER_VALIDATE_INT);
         $content = trim(request_string($_POST, 'content'));
-        if (!$productId || !$rating || $rating < 1 || $rating > 5 || strlen($content) > 3000) {
+        $contentLength = function_exists('mb_strlen')
+            ? mb_strlen($content, 'UTF-8')
+            : strlen($content);
+        if (!$productId || !$rating || $rating < 1 || $rating > 5 || $contentLength > 3000) {
             flash('danger', 'Đánh giá không hợp lệ.');
             redirect($productId ? 'product/detail/' . $productId : 'products');
         }

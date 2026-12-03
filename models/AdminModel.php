@@ -91,7 +91,14 @@ class AdminModel extends BaseModel
             'fields' => [['name' => 'role', 'label' => 'Vai trò', 'type' => 'select', 'options' => ['customer' => 'Khách hàng', 'admin' => 'Quản trị viên']]],
         ],
         'reviews' => [
-            'title' => 'Đánh giá', 'query' => 'SELECT id, product_id, user_id, rating, status, created_at FROM reviews ORDER BY created_at DESC LIMIT 100',
+            'title' => 'Đánh giá',
+            'query' => "SELECT r.id, p.name AS product_name, u.full_name AS reviewer_name,
+                               r.rating, LEFT(COALESCE(r.content, ''), 240) AS review_content,
+                               r.status, r.created_at
+                        FROM reviews r
+                        INNER JOIN products p ON p.id = r.product_id
+                        INNER JOIN users u ON u.id = r.user_id
+                        ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100",
             'table' => 'reviews', 'create' => false, 'edit' => true, 'delete' => true,
             'fields' => [['name' => 'status', 'label' => 'Trạng thái đánh giá', 'type' => 'select', 'options' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối']]],
         ],

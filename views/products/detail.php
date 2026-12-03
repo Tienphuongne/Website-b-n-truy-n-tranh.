@@ -84,6 +84,44 @@
             <?php if ($reviews): ?>
                 <div class="review-list"><?php foreach ($reviews as $review): ?><article class="review-item"><div class="review-heading"><strong><?= e($review['full_name']) ?></strong><span><?= str_repeat('★', (int) $review['rating']) ?><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span></div><p><?= nl2br(e($review['content'] ?? '')) ?></p><?php if (!empty($review['media'])): ?><div class="review-media-list"><?php foreach ($review['media'] as $media): ?><?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?><?php if ($media['media_type'] === 'image'): ?><a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá" loading="lazy"></a><?php else: ?><video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video><?php endif; ?><?php endforeach; ?></div><?php endif; ?><small><?= e($review['created_at']) ?></small></article><?php endforeach; ?></div>
             <?php else: ?><div class="muted-panel">Chưa có đánh giá được duyệt cho truyện này.</div><?php endif; ?>
+            <?php if (!empty($_SESSION['user'])): ?>
+                <?php if ($userReview): ?>
+                    <?php
+                    $reviewStatusLabels = [
+                        'pending' => 'đang chờ quản trị viên duyệt',
+                        'approved' => 'đã được duyệt',
+                        'rejected' => 'đã bị từ chối',
+                    ];
+                    ?>
+                    <div class="muted-panel review-submitted-panel">
+                        <strong>Bạn đã gửi đánh giá này</strong>
+                        <span class="review-stars" aria-label="<?= (int) $userReview['rating'] ?> sao"><?= str_repeat('★', (int) $userReview['rating']) ?><?= str_repeat('☆', 5 - (int) $userReview['rating']) ?></span>
+                        <p><?= e($userReview['content'] ?: 'Bạn chưa viết nhận xét.') ?></p>
+                        <small>Đánh giá <?= e($reviewStatusLabels[$userReview['status']] ?? 'đang được xử lý') ?>.</small>
+                    </div>
+                <?php else: ?>
+                    <form class="review-form" action="<?= e(url('product/review')) ?>" method="post">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                        <h3>Chia sẻ cảm nhận của bạn</h3>
+                        <fieldset class="rating-choice mb-2">
+                            <legend class="form-label">Bạn đánh giá truyện này bao nhiêu sao?</legend>
+                            <div class="rating-stars-input" role="radiogroup" aria-label="Chọn số sao đánh giá">
+                                <?php for ($star = 5; $star >= 1; $star--): ?>
+                                    <input class="rating-input-radio" id="product-rating-<?= (int) $product['id'] ?>-<?= $star ?>" name="rating" type="radio" value="<?= $star ?>" aria-label="<?= $star ?> sao" required>
+                                    <label for="product-rating-<?= (int) $product['id'] ?>-<?= $star ?>" title="<?= $star ?> sao" aria-label="<?= $star ?> sao">★</label>
+                                <?php endfor; ?>
+                            </div>
+                        </fieldset>
+                        <label class="form-label" for="product-review-<?= (int) $product['id'] ?>">Nhận xét (không bắt buộc)</label>
+                        <textarea class="form-control mb-3" id="product-review-<?= (int) $product['id'] ?>" name="content" rows="3" maxlength="3000" placeholder="Chia sẻ cảm nhận của bạn về truyện"></textarea>
+                        <button class="btn btn-primary" type="submit">Gửi đánh giá</button>
+                        <small class="d-block mt-2">Đánh giá sẽ hiển thị công khai sau khi được quản trị viên duyệt.</small>
+                    </form>
+                <?php endif; ?>
+            <?php else: ?>
+                <p class="review-login-prompt"><a href="<?= e(url('login')) ?>">Đăng nhập</a> để đánh giá và nhận xét về truyện này.</p>
+            <?php endif; ?>
         </section>
         <?php if ($related): ?>
             <section class="related-section">
