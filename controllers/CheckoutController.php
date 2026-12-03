@@ -11,6 +11,14 @@ class CheckoutController extends BaseController
         $coupon = null;
         $discount = 0;
         $orderComplete = filter_input(INPUT_GET, 'success', FILTER_VALIDATE_INT) ?: 0;
+        $orderCompletePayment = null;
+        if ($orderComplete > 0) {
+            try {
+                $orderCompletePayment = (new OrderModel())->getForPayment($orderComplete);
+            } catch (PDOException | RuntimeException $exception) {
+                error_log($exception->getMessage());
+            }
+        }
         $userId = !empty($_SESSION['user']['id']) ? (int) $_SESSION['user']['id'] : 0;
         $userEmail = (string) ($_SESSION['user']['email'] ?? '');
         $voucherSummary = ['available' => 0, 'used' => 0, 'total' => 0, 'codes' => []];
@@ -173,8 +181,17 @@ class CheckoutController extends BaseController
                         $coupon ? (int) $coupon['id'] : null,
                         $shippingMethod
                     );
-                    $_SESSION['cart'] = [];
+                    cart_clear();
                     unset($_SESSION['coupon']);
+                    try {
+                        MailService::orderConfirmation($orderId);
+                    } catch (Throwable $mailException) {
+                        error_log($mailException->getMessage());
+                    }
+                    if (PaymentService::isOnline($paymentMethod)) {
+                        $_SESSION['payment_access'][(int) $orderId] = true;
+                        redirect('payment/start?order=' . $orderId);
+                    }
                     redirect('checkout?success=' . $orderId);
                 } catch (DomainException $exception) {
                     flash('warning', $exception->getMessage());
@@ -222,7 +239,7 @@ class CheckoutController extends BaseController
 
     private function loadCart()
     {
-        $cart = $_SESSION['cart'] ?? [];
+        $cart = cart_quantities();
         if (!$cart) {
             return [];
         }

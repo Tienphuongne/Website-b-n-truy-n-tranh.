@@ -44,6 +44,7 @@ if (
                 'phone' => $rememberedUser['phone'],
                 'role' => $rememberedUser['role'],
             ];
+            cart_merge_guest_to_user();
             $token = bin2hex(random_bytes(32));
             $expiresAt = time() + 30 * 24 * 60 * 60;
             $users->saveRememberToken(

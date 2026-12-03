@@ -3,6 +3,52 @@ $pageTitle = ($title ?? 'TruyenThuVi') . ' | TruyenThuVi';
 $ogImage = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http')
     . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . PATH_ASSETS . 'images/og-image.png';
 $ogDescription = 'TruyenThuVi - truyện hay mỗi ngày. Khám phá truyện tranh tuyển chọn, giao hàng toàn quốc.';
+$canonical = absolute_url('');
+
+// Trang chi tiết sản phẩm có canonical/OG/JSON-LD riêng để chia sẻ và SEO tốt hơn.
+$seoProduct = isset($product) && is_array($product) && !empty($product['id']) ? $product : null;
+if ($seoProduct) {
+    $canonical = product_url($seoProduct);
+    $pageTitle = $seoProduct['name'] . ' | TruyenThuVi';
+    $ogDescription = limit_text(trim((string) ($seoProduct['short_description'] ?? '')), 180)
+        ?: ('Mua ' . $seoProduct['name'] . ' chính hãng tại TruyenThuVi.');
+    if (!empty($seoProduct['cover_image'])) {
+        $ogImage = product_image_url($seoProduct['cover_image']);
+    }
+} else {
+    $canonical = absolute_url(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+}
+
+$structuredData = null;
+if ($seoProduct) {
+    $structuredData = [
+        '@context' => 'https://schema.org',
+        '@type' => 'Product',
+        'name' => $seoProduct['name'],
+        'image' => [$ogImage],
+        'description' => $ogDescription,
+        'sku' => (string) $seoProduct['id'],
+        'brand' => ['@type' => 'Brand', 'name' => $seoProduct['publisher_name'] ?? 'TruyenThuVi'],
+        'offers' => [
+            '@type' => 'Offer',
+            'url' => $canonical,
+            'priceCurrency' => 'VND',
+            'price' => (float) $seoProduct['sale_price'],
+            'availability' => (int) ($seoProduct['stock_quantity'] ?? 0) > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock',
+            'itemCondition' => 'https://schema.org/NewCondition',
+        ],
+    ];
+    if ((int) ($seoProduct['review_count'] ?? 0) > 0) {
+        $structuredData['aggregateRating'] = [
+            '@type' => 'AggregateRating',
+            'ratingValue' => round((float) $seoProduct['avg_rating'], 1),
+            'reviewCount' => (int) $seoProduct['review_count'],
+        ];
+    }
+}
+
 $cssVersion = is_file(PATH_ROOT . 'assets/css/app.css') ? (string) filemtime(PATH_ROOT . 'assets/css/app.css') : '1';
 $uiCssVersion = is_file(PATH_ROOT . 'assets/css/ui-polish.css') ? (string) filemtime(PATH_ROOT . 'assets/css/ui-polish.css') : '1';
 $chatbotCssVersion = is_file(PATH_ROOT . 'assets/css/chatbot.css') ? (string) filemtime(PATH_ROOT . 'assets/css/chatbot.css') : '1';
@@ -32,8 +78,10 @@ $addressJsVersion = is_file(PATH_ROOT . 'assets/js/vietnam-addresses.js') ? (str
         }
     </script>
     <meta name="description" content="<?= e($ogDescription) ?>">
-    <meta property="og:type" content="website">
+    <link rel="canonical" href="<?= e($canonical) ?>">
+    <meta property="og:type" content="<?= $seoProduct ? 'product' : 'website' ?>">
     <meta property="og:site_name" content="TruyenThuVi">
+    <meta property="og:url" content="<?= e($canonical) ?>">
     <meta property="og:title" content="<?= e($pageTitle) ?>">
     <meta property="og:description" content="<?= e($ogDescription) ?>">
     <meta property="og:image" content="<?= e($ogImage) ?>">
@@ -52,6 +100,9 @@ $addressJsVersion = is_file(PATH_ROOT . 'assets/js/vietnam-addresses.js') ? (str
     <link href="<?= e(PATH_CSS) ?>app.css?v=<?= e($cssVersion) ?>" rel="stylesheet">
     <link href="<?= e(PATH_CSS) ?>ui-polish.css?v=<?= e($uiCssVersion) ?>" rel="stylesheet">
     <link href="<?= e(PATH_CSS) ?>chatbot.css?v=<?= e($chatbotCssVersion) ?>" rel="stylesheet">
+    <?php if ($structuredData): ?>
+        <script type="application/ld+json"><?= json_encode($structuredData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    <?php endif; ?>
 </head>
 <body>
     <?php require PATH_VIEW . 'components/header.php'; ?>

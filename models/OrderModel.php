@@ -259,7 +259,7 @@ class OrderModel extends BaseModel
             if ($order['status'] === $status) {
                 $this->pdo->commit();
 
-                return;
+                return $order['status'];
             }
             if ($order['status'] === 'cancelled') {
                 throw new DomainException('Đơn hàng đã hủy không thể chuyển sang trạng thái khác.');
@@ -314,6 +314,8 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            return $order['status'];
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -424,11 +426,15 @@ class OrderModel extends BaseModel
                     c.code AS coupon_code, o.discount_amount, o.shipping_fee,
                     o.payment_method, o.shipping_method, o.shipping_carrier, o.tracking_code,
                     o.customer_name, o.phone, o.address, o.district, o.city,
+                    pp.status AS payment_status, pp.transaction_reference,
                     rr.status AS return_status,
                     (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count,
                     (SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od WHERE od.order_id = o.id) AS item_quantity
              FROM orders o
              LEFT JOIN coupons c ON c.id = o.coupon_id
+             LEFT JOIN payments pp ON pp.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
              LEFT JOIN (
                  SELECT r.order_id, r.status
                  FROM return_requests r
@@ -835,6 +841,117 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Dữ liệu đơn hàng kèm sản phẩm và trạng thái thanh toán để gửi email.
+     */
+    public function getForEmail($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.*, c.code AS coupon_code,
+                    p.status AS payment_status, p.transaction_reference
+             FROM orders o
+             LEFT JOIN coupons c ON c.id = o.coupon_id
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        if (!$order) {
+            return null;
+        }
+
+        $order['items'] = $this->execute(
+            'SELECT product_name, unit_price, quantity FROM order_details
+             WHERE order_id = :order_id ORDER BY id',
+            ['order_id' => (int) $orderId]
+        )->fetchAll();
+
+        $subtotal = 0;
+        foreach ($order['items'] as $item) {
+            $subtotal += (float) $item['unit_price'] * (int) $item['quantity'];
+        }
+        $order['subtotal'] = $subtotal;
+
+        return $order;
+    }
+
+    public function getForPayment($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.id, o.user_id, o.customer_name, o.email, o.phone, o.total_amount,
+                    o.payment_method, o.status, o.created_at,
+                    p.status AS payment_status, p.transaction_reference
+             FROM orders o
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        return $order ?: null;
+    }
+
+    /**
+     * Ghi nhận kết quả thanh toán online. Idempotent: gọi lại nhiều lần
+     * (VNPay IPN + return URL) không làm thay đổi trạng thái sai.
+     */
+    public function markPaymentResult($orderId, $paid, $reference = '')
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $order = $this->execute(
+                'SELECT id, status FROM orders WHERE id = :id FOR UPDATE',
+                ['id' => (int) $orderId]
+            )->fetch();
+            if (!$order) {
+                throw new DomainException('Không tìm thấy đơn hàng.');
+            }
+
+            $payment = $this->execute(
+                'SELECT id, status FROM payments
+                 WHERE order_id = :order_id ORDER BY id DESC LIMIT 1 FOR UPDATE',
+                ['order_id' => (int) $orderId]
+            )->fetch();
+
+            if ($paid) {
+                if ($payment && $payment['status'] !== 'paid') {
+                    $this->execute(
+                        "UPDATE payments
+                         SET status = 'paid', paid_at = NOW(), transaction_reference = :reference
+                         WHERE id = :id",
+                        [
+                            'reference' => $reference !== '' ? limit_text($reference, 190) : null,
+                            'id' => (int) $payment['id'],
+                        ]
+                    );
+                }
+                if ($order['status'] === 'pending') {
+                    $this->execute(
+                        "UPDATE orders SET status = 'confirmed' WHERE id = :id",
+                        ['id' => (int) $orderId]
+                    );
+                }
+            } elseif ($payment && $payment['status'] === 'pending') {
+                $this->execute(
+                    "UPDATE payments SET status = 'failed' WHERE id = :id",
+                    ['id' => (int) $payment['id']]
+                );
+            }
+
+            $this->pdo->commit();
+
+            return true;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

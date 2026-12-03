@@ -13,7 +13,7 @@ $isWished = in_array((int) ($product['id'] ?? 0), wishlist_ids(), true);
     <?php else: ?>
         <a class="wishlist-btn" href="<?= e(url('login')) ?>" aria-label="Đăng nhập để lưu yêu thích" title="Đăng nhập để lưu yêu thích">♡</a>
     <?php endif; ?>
-    <a class="product-card-link" href="<?= e(url('product/detail/' . (int) $product['id'])) ?>" aria-label="Xem chi tiết <?= e($product['name']) ?>">
+    <a class="product-card-link" href="<?= e(product_url($product)) ?>" aria-label="Xem chi tiết <?= e($product['name']) ?>">
         <div class="product-cover">
             <?php if (!empty($product['cover_image'])): ?>
                 <img src="<?= e(product_image_url($product['cover_image'])) ?>" alt="Bìa truyện <?= e($product['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">

@@ -82,3 +82,9 @@ unset($fallbackModels);
 // khi chưa cấu hình email. Production luôn gửi link qua email.
 define('APP_ENV', strtolower(getenv('APP_ENV') ?: 'production'));
 define('MAIL_FROM', getenv('MAIL_FROM') ?: '');
+
+// Cổng thanh toán online VNPay. Để trống hai biến đầu để chạy cổng demo local.
+define('VNPAY_TMN_CODE', getenv('VNPAY_TMN_CODE') ?: '');
+define('VNPAY_HASH_SECRET', getenv('VNPAY_HASH_SECRET') ?: '');
+define('VNPAY_URL', getenv('VNPAY_URL') ?: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
+define('VNPAY_RETURN_URL', getenv('VNPAY_RETURN_URL') ?: '');

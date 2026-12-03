@@ -68,7 +68,7 @@ class ProductsController extends BaseController
                     'price' => (float) $item['sale_price'],
                     'original_price' => $item['original_price'] !== null ? (float) $item['original_price'] : null,
                     'cover' => !empty($item['cover_image']) ? product_image_url($item['cover_image']) : null,
-                    'url' => url('product/detail/' . (int) $item['id']),
+                    'url' => product_url($item),
                 ];
             }, $items),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -77,8 +77,9 @@ class ProductsController extends BaseController
 
     public function detail()
     {
-        // Router gán id vào $_GET, filter_input() không đọc được giá trị này.
+        // Router gán id/slug vào $_GET, filter_input() không đọc được giá trị này.
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        $slug = trim(request_string($_GET, 'slug'));
         $product = null;
         $genres = [];
         $images = [];
@@ -91,18 +92,21 @@ class ProductsController extends BaseController
             $model = new ProductModel();
             if ($id) {
                 $product = $model->find($id);
-                if ($product) {
-                    $genres = $model->getGenres($id);
-                    $images = $model->getImages($id);
-                    $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
-                    $reviews = (new ReviewModel())->getApprovedForProduct($id);
-                    $this->recordRecentlyViewed((int) $product['id']);
-                    $recentIds = array_values(array_filter(
-                        $_SESSION['recently_viewed'] ?? [],
-                        static fn($recentId) => (int) $recentId !== (int) $product['id']
-                    ));
-                    $recentlyViewed = $recentIds ? $model->getByIds(array_slice($recentIds, 0, 8)) : [];
-                }
+            } elseif ($slug !== '') {
+                $product = $model->findBySlugOrId($slug);
+                $id = $product ? (int) $product['id'] : 0;
+            }
+            if ($product) {
+                $genres = $model->getGenres($id);
+                $images = $model->getImages($id);
+                $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
+                $reviews = (new ReviewModel())->getApprovedForProduct($id);
+                $this->recordRecentlyViewed((int) $product['id']);
+                $recentIds = array_values(array_filter(
+                    $_SESSION['recently_viewed'] ?? [],
+                    static fn($recentId) => (int) $recentId !== (int) $product['id']
+                ));
+                $recentlyViewed = $recentIds ? $model->getByIds(array_slice($recentIds, 0, 8)) : [];
             }
         } catch (PDOException | RuntimeException $exception) {
             error_log($exception->getMessage());

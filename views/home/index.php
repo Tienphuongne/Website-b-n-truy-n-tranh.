@@ -58,7 +58,7 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
                     if (mb_strlen($slideDescription) > 150) {
                         $slideDescription = rtrim(mb_substr($slideDescription, 0, 147), " .,;:") . '…';
                     }
-                    $slideUrl = url('product/detail/' . (int) $slide['id']);
+                    $slideUrl = product_url($slide);
                     ?>
                     <article class="hero-slide<?= $slideActive ? ' is-active' : '' ?>" data-hero-slide role="group" aria-roledescription="slide" aria-label="<?= $slideIndex + 1 ?> / <?= count($heroSlides) ?>: <?= e($slide['name']) ?>"<?= $slideActive ? '' : ' aria-hidden="true"' ?>>
                         <a class="hero-background" href="<?= e($slideUrl) ?>" aria-label="Xem truyện <?= e($slide['name']) ?>">
@@ -164,7 +164,7 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
         <div class="promo-art">
             <div class="promo-ring" aria-hidden="true"></div>
             <?php if ($promoProduct): ?>
-                <a class="promo-cover" href="<?= e(url('product/detail/' . (int) $promoProduct['id'])) ?>" aria-label="Xem ưu đãi <?= e($promoProduct['name']) ?>">
+                <a class="promo-cover" href="<?= e(product_url($promoProduct)) ?>" aria-label="Xem ưu đãi <?= e($promoProduct['name']) ?>">
                     <?php if (!empty($promoProduct['cover_image'])): ?>
                         <img src="<?= e(product_image_url($promoProduct['cover_image'])) ?>" alt="Bìa truyện <?= e($promoProduct['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                     <?php else: ?>
@@ -238,7 +238,7 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
         <div class="loved-grid">
             <?php foreach ($lovedTop as $index => $product): ?>
                 <?php
-                $lovedUrl = url('product/detail/' . (int) $product['id']);
+                $lovedUrl = product_url($product);
                 $lovedRating = (float) ($product['avg_rating'] ?? 0);
                 $lovedReviews = (int) ($product['review_count'] ?? 0);
                 ?>

@@ -523,6 +523,23 @@ class AdminModel extends BaseModel
             )->fetchAll(PDO::FETCH_COLUMN));
         }
 
+        // Điền cột tìm kiếm không dấu mỗi khi thêm/sửa để tìm kiếm luôn chính xác.
+        $searchColumns = [
+            'products' => [
+                'name' => ['name_search', 255],
+                'short_description' => ['short_description_search', 500],
+                'description' => ['description_search', null],
+            ],
+            'authors' => ['name' => ['name_search', 255]],
+            'publishers' => ['name' => ['name_search', 255]],
+        ];
+        foreach ($searchColumns[$key] ?? [] as $source => [$target, $maxLength]) {
+            if (array_key_exists($source, $values)) {
+                $normalized = normalize_search($values[$source]);
+                $values[$target] = $maxLength === null ? $normalized : limit_text($normalized, $maxLength);
+            }
+        }
+
         $galleryPaths = [];
         $uploadedPaths = [];
         $filesToDelete = [];

@@ -25,6 +25,13 @@ $routes = [
     'cart/update' => [CartController::class, 'update'],
     'cart/remove' => [CartController::class, 'remove'],
     'checkout' => [CheckoutController::class, 'index'],
+    'payment/start' => [PaymentController::class, 'start'],
+    'payment/gateway' => [PaymentController::class, 'gateway'],
+    'payment/demo' => [PaymentController::class, 'completeDemo'],
+    'payment/vnpay-return' => [PaymentController::class, 'vnpayReturn'],
+    'payment/vnpay-ipn' => [PaymentController::class, 'vnpayIpn'],
+    'sitemap.xml' => [SitemapController::class, 'sitemap'],
+    'robots.txt' => [SitemapController::class, 'robots'],
     'login' => [AuthController::class, 'login'],
     'forgot-password' => [AuthController::class, 'forgot'],
     'reset-password' => [AuthController::class, 'reset'],
@@ -39,13 +46,17 @@ $routes = [
     'chatbot/escalate' => [ChatbotController::class, 'escalate'],
     'admin/returns/review' => [AdminController::class, 'reviewReturnRequest'],
     'admin/cancellations/review' => [AdminController::class, 'reviewCancellationRequest'],
+    'admin/mail-log' => [AdminController::class, 'mailLog'],
     'admin' => [AdminController::class, 'dashboard'],
 ];
 
 if (preg_match('#^product/detail/(\d+)$#', $action, $matches)) {
     $_GET['id'] = $matches[1];
     $handler = [ProductsController::class, 'detail'];
-} elseif (preg_match('#^admin/([a-z-]+)(?:/(create|edit|delete|detail))?$#', $action, $matches)) {
+} elseif (preg_match('#^truyen/([a-z0-9-]+)$#i', $action, $matches)) {
+    $_GET['slug'] = $matches[1];
+    $handler = [ProductsController::class, 'detail'];
+} elseif (!isset($routes[$action]) && preg_match('#^admin/([a-z-]+)(?:/(create|edit|delete|detail))?$#', $action, $matches)) {
     $_GET['resource'] = $matches[1];
     $_GET['task'] = $matches[2] ?? '';
     $handler = [AdminController::class, 'resource'];

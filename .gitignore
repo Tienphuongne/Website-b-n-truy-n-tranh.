@@ -1,6 +1,9 @@
 # Thư mục dữ liệu MySQL local (không đưa lên Git)
 /database/mysql-8/
 
+# Email demo/transaction lưu cục bộ, không đưa lên Git
+/data/mail/
+
 # Biến môi trường / thông tin nhạy cảm
 .env
 .env.*

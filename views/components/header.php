@@ -1,5 +1,5 @@
 <?php
-$cartCount = array_sum(array_map('intval', $_SESSION['cart'] ?? []));
+$cartCount = cart_total_quantity();
 $headerNotifications = [];
 if (!empty($_SESSION['user'])) {
     try {

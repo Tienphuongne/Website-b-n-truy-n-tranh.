@@ -52,6 +52,7 @@
                     'vnpay' => 'VNPAY',
                     'momo' => 'MoMo',
                     'card' => 'Thẻ Visa / Master / JCB / Napas',
+                    'online' => 'Thanh toán online',
                 ];
                 $formatOrderDate = static function ($value) {
                     return !empty($value) ? date('d/m/Y H:i', strtotime((string) $value)) : '—';
@@ -134,6 +135,9 @@
                                 <div><h3>Chi tiết đơn #<?= (int) $selectedOrder['id'] ?></h3><p>Đặt lúc <?= e($formatOrderDate($selectedOrder['created_at'])) ?></p></div>
                                 <div class="order-detail-actions">
                                     <span class="order-status-badge status-<?= e($detailStatus) ?>"><?= e($statusLabels[$detailStatus] ?? $detailStatus) ?></span>
+                                    <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '') && ($selectedOrder['payment_status'] ?? '') !== 'paid' && $orderStatus !== 'cancelled'): ?>
+                                        <a class="btn btn-primary btn-sm" href="<?= e(url('payment/start?order=' . (int) $selectedOrder['id'])) ?>">Thanh toán ngay</a>
+                                    <?php endif; ?>
                                     <?php if ($orderStatus === 'completed'): ?>
                                         <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#order-review-<?= (int) $selectedOrder['id'] ?>" aria-expanded="false" aria-controls="order-review-<?= (int) $selectedOrder['id'] ?>">Đánh giá</button>
                                         <button class="btn btn-outline-danger btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#order-return-<?= (int) $selectedOrder['id'] ?>" aria-expanded="false" aria-controls="order-return-<?= (int) $selectedOrder['id'] ?>">Yêu cầu hoàn hàng</button>
@@ -197,6 +201,9 @@
                                 <div><span>Người nhận</span><strong><?= e($selectedOrder['customer_name']) ?></strong></div>
                                 <div><span>Điện thoại</span><strong><?= e($selectedOrder['phone']) ?></strong></div>
                                 <div><span>Thanh toán</span><strong><?= e($paymentLabels[$selectedOrder['payment_method']] ?? $selectedOrder['payment_method']) ?></strong></div>
+                                <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '')): ?>
+                                    <div><span>Trạng thái thanh toán</span><strong class="<?= ($selectedOrder['payment_status'] ?? '') === 'paid' ? 'text-success' : 'text-danger' ?>"><?= ($selectedOrder['payment_status'] ?? '') === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' ?></strong></div>
+                                <?php endif; ?>
                                 <?php if (($selectedOrder['shipping_carrier'] ?? '') !== '' || ($selectedOrder['tracking_code'] ?? '') !== ''): ?>
                                     <div><span>Đơn vị vận chuyển</span><strong><?= e(($selectedOrder['shipping_carrier'] ?? '') !== '' ? $selectedOrder['shipping_carrier'] : 'Đang cập nhật') ?></strong></div>
                                     <div><span>Mã vận đơn</span><strong><?= e(($selectedOrder['tracking_code'] ?? '') !== '' ? $selectedOrder['tracking_code'] : 'Đang cập nhật') ?></strong></div>

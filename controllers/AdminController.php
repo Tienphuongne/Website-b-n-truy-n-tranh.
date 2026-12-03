@@ -122,12 +122,17 @@ class AdminController extends BaseController
                     $this->requirePost();
                     if ($key === 'orders' && $task === 'edit') {
                         $orderModel = new OrderModel();
-                        $orderModel->updateStatus($id, request_string($_POST, 'status'));
+                        $previousStatus = $orderModel->updateStatus($id, request_string($_POST, 'status'));
                         $orderModel->updateTracking(
                             $id,
                             limit_text(trim(request_string($_POST, 'shipping_carrier')), 100),
                             limit_text(trim(request_string($_POST, 'tracking_code')), 120)
                         );
+                        try {
+                            MailService::orderStatusChanged((int) $id, $previousStatus);
+                        } catch (Throwable $mailException) {
+                            error_log($mailException->getMessage());
+                        }
                     } else {
                         $model->saveRecord(
                             $key,
@@ -194,6 +199,22 @@ class AdminController extends BaseController
 
         $title = $resource['title'] ?? ($definition['title'] ?? 'Quản lý dữ liệu');
         $view = 'admin/resource';
+        require PATH_VIEW . 'admin.php';
+    }
+
+    public function mailLog()
+    {
+        $this->requireAdmin();
+        $records = [];
+        try {
+            $records = MailService::recent(150);
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+            $databaseError = 'Chưa thể đọc hộp thư demo.';
+        }
+
+        $title = 'Hộp thư demo';
+        $view = 'admin/mail-log';
         require PATH_VIEW . 'admin.php';
     }
 

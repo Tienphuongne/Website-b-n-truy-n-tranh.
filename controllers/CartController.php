@@ -4,7 +4,7 @@ class CartController extends BaseController
 {
     public function index()
     {
-        $cart = $_SESSION['cart'] ?? [];
+        $cart = cart_quantities();
         $products = [];
         $databaseError = null;
 
@@ -56,12 +56,8 @@ class CartController extends BaseController
             redirect($id ? 'product/detail/' . $id : 'products');
         }
 
-        $cart = $_SESSION['cart'] ?? [];
-        $cart[$id] = min(
-            (int) ($cart[$id] ?? 0) + $quantity,
-            (int) $product['stock_quantity']
-        );
-        $_SESSION['cart'] = $cart;
+        $cart = cart_quantities();
+        cart_add_item($id, $quantity, (int) $product['stock_quantity']);
         if (isset($_POST['buy_now'])) {
             flash('success', 'Đã thêm truyện vào giỏ hàng.');
             redirect('checkout');
@@ -71,7 +67,7 @@ class CartController extends BaseController
             $this->respondJson([
                 'success' => true,
                 'message' => 'Đã thêm truyện vào giỏ hàng.',
-                'cart_count' => array_sum(array_map('intval', $cart)),
+                'cart_count' => cart_total_quantity(),
             ]);
         }
 
@@ -123,10 +119,10 @@ class CartController extends BaseController
         }
 
         if (!$product || (int) $product['stock_quantity'] < 1) {
-            unset($_SESSION['cart'][$id]);
+            cart_remove_item($id);
             flash('warning', 'Sản phẩm không còn khả dụng và đã được xóa khỏi giỏ.');
         } else {
-            $_SESSION['cart'][$id] = min(max(1, $quantity), (int) $product['stock_quantity']);
+            cart_set_quantity($id, $quantity, (int) $product['stock_quantity']);
         }
         redirect('cart');
     }
@@ -136,7 +132,7 @@ class CartController extends BaseController
         $this->requirePost();
         $id = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
         if ($id) {
-            unset($_SESSION['cart'][$id]);
+            cart_remove_item($id);
             flash('success', 'Đã xóa sản phẩm khỏi giỏ hàng.');
         }
         redirect('cart');

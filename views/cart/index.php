@@ -6,13 +6,13 @@
             <div class="cart-items">
                 <?php foreach ($items as $item): ?>
                     <article class="cart-item">
-                        <a class="cart-thumb" href="<?= e(url('product/detail/' . (int) $item['id'])) ?>">
+                        <a class="cart-thumb" href="<?= e(product_url($item)) ?>">
                             <?php if (!empty($item['cover_image'])): ?><img src="<?= e(product_image_url($item['cover_image'])) ?>" alt="<?= e($item['name']) ?>">
                             <?php else: ?><span class="cover-placeholder"><span>✦</span></span><?php endif; ?>
                         </a>
                         <div class="cart-item-info">
                             <p class="product-author"><?= e($item['author_name'] ?? 'Đang cập nhật') ?></p>
-                            <h2><a href="<?= e(url('product/detail/' . (int) $item['id'])) ?>"><?= e($item['name']) ?></a></h2>
+                            <h2><a href="<?= e(product_url($item)) ?>"><?= e($item['name']) ?></a></h2>
                             <strong><?= number_format((float) $item['sale_price'], 0, ',', '.') ?>₫</strong>
                             <div class="cart-item-controls">
                                 <form action="<?= e(url('cart/update')) ?>" method="post" class="quantity-control">

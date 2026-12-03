@@ -4,6 +4,16 @@
             <span class="success-mark">✓</span><span class="eyebrow">ĐẶT HÀNG THÀNH CÔNG</span>
             <h1>Cảm ơn bạn đã đặt hàng!</h1>
             <p>Mã đơn hàng của bạn là <strong>#<?= (int) $orderComplete ?></strong>. Chúng tôi sẽ liên hệ xác nhận sớm nhất.</p>
+            <?php if ($orderCompletePayment && PaymentService::isOnline($orderCompletePayment['payment_method'] ?? '')): ?>
+                <?php $isPaid = ($orderCompletePayment['payment_status'] ?? '') === 'paid'; ?>
+                <p class="mb-2">
+                    Thanh toán: <strong class="<?= $isPaid ? 'text-success' : 'text-danger' ?>"><?= $isPaid ? 'Đã thanh toán' : 'Chưa thanh toán' ?></strong>
+                    · <?= e(PaymentService::label($orderCompletePayment['payment_method'])) ?>
+                </p>
+                <?php if (!$isPaid): ?>
+                    <a class="btn btn-primary me-2" href="<?= e(url('payment/start?order=' . (int) $orderComplete)) ?>">Thanh toán ngay</a>
+                <?php endif; ?>
+            <?php endif; ?>
             <a class="btn btn-primary" href="<?= e(url('products')) ?>">Tiếp tục khám phá</a>
         </div>
     <?php elseif (!empty($items)): ?>
