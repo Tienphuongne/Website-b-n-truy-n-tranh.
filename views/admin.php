@@ -1,6 +1,7 @@
 <?php
 $cssVersion = is_file(PATH_ROOT . 'assets/css/app.css') ? (string) filemtime(PATH_ROOT . 'assets/css/app.css') : '1';
 $uiCssVersion = is_file(PATH_ROOT . 'assets/css/ui-polish.css') ? (string) filemtime(PATH_ROOT . 'assets/css/ui-polish.css') : '1';
+$adminCssVersion = is_file(PATH_ROOT . 'assets/css/admin.css') ? (string) filemtime(PATH_ROOT . 'assets/css/admin.css') : '1';
 $jsVersion = is_file(PATH_ROOT . 'assets/js/app.js') ? (string) filemtime(PATH_ROOT . 'assets/js/app.js') : '1';
 ?>
 <!doctype html>
@@ -12,6 +13,7 @@ $jsVersion = is_file(PATH_ROOT . 'assets/js/app.js') ? (string) filemtime(PATH_R
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="<?= e(PATH_CSS) ?>app.css?v=<?= e($cssVersion) ?>" rel="stylesheet">
     <link href="<?= e(PATH_CSS) ?>ui-polish.css?v=<?= e($uiCssVersion) ?>" rel="stylesheet">
+    <link href="<?= e(PATH_CSS) ?>admin.css?v=<?= e($adminCssVersion) ?>" rel="stylesheet">
 </head>
 <body class="admin-body">
     <div class="admin-shell">
@@ -23,6 +25,7 @@ $jsVersion = is_file(PATH_ROOT . 'assets/js/app.js') ? (string) filemtime(PATH_R
                 <?php foreach (AdminModel::resources() as $item): ?>
                     <a class="<?= ($_GET['resource'] ?? '') === $item['key'] ? 'active' : '' ?>" href="<?= e(url('admin/' . $item['key'])) ?>">◦ <span><?= e($item['title']) ?></span></a>
                 <?php endforeach; ?>
+                <a class="<?= current_path() === 'admin/mail-log' ? 'active' : '' ?>" href="<?= e(url('admin/mail-log')) ?>">✉ <span>Hộp thư demo</span></a>
             </nav>
             <a class="admin-store-link" href="<?= e(url('')) ?>">← Về cửa hàng</a>
         </aside>
