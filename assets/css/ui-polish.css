@@ -1305,3 +1305,127 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
 @media (max-width: 991.98px) {
     .search-suggest { left: 0; right: 0; }
 }
+
+/* ============================================================
+   Layout stability + responsive header fixes
+   ============================================================ */
+
+/* Bootstrap .row dùng margin âm. Khi đặt trực tiếp trong card,
+   phần margin này tạo thanh cuộn ngang 4–8px. Bỏ margin âm,
+   vẫn giữ gutter nhờ padding của các cột. */
+.filter-panel form > .row,
+.account-form .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* Cho phép các khối co lại trong grid/flex thay vì tràn ngang */
+.filter-panel,
+.filter-panel form,
+.account-content,
+.account-form,
+.account-form fieldset,
+.header-search,
+.header-search input {
+    min-width: 0;
+}
+
+.header-actions { flex-shrink: 0; }
+
+/* Header: màn hình nhỏ đưa ô tìm kiếm xuống hàng riêng,
+   brand + nhóm tài khoản/giỏ hàng nằm gọn hàng đầu. */
+@media (max-width: 767px) {
+    .header-main {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        min-height: 0;
+        padding-bottom: 12px;
+        padding-top: 12px;
+    }
+
+    .header-main .brand { order: 1; }
+    .header-main .header-actions { margin-left: auto; order: 2; }
+    .header-main .header-search {
+        flex: 1 1 100%;
+        max-width: none;
+        min-width: 0;
+        order: 3;
+    }
+
+    .header-search input { min-width: 0; }
+
+    /* Menu điều hướng dạng sổ xuống gọn gàng hơn */
+    .site-nav .navbar-toggler {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        margin: 6px 0;
+        padding: 7px 10px;
+    }
+
+    .site-nav .navbar-toggler:focus {
+        box-shadow: var(--ring);
+    }
+
+    .site-nav .navbar-collapse {
+        border-top: 1px solid var(--line);
+        margin-top: 8px;
+        padding: 6px 0 10px;
+    }
+
+    .site-nav .navbar-nav { gap: 2px; }
+    .site-nav .nav-link { padding: 12px 4px; }
+}
+
+@media (max-width: 575px) {
+    .header-main { gap: 8px; }
+    .header-actions { gap: 6px; }
+    .header-actions .account-link,
+    .header-actions .cart-link { padding: 8px 9px; }
+
+    /* Nút "Quản trị" không có icon: thu gọn thành bánh răng */
+    .header-actions > .account-link:not(:has(.header-icon)) {
+        font-size: 0;
+        gap: 0;
+        justify-content: center;
+        padding: 8px 10px;
+    }
+
+    .header-actions > .account-link:not(:has(.header-icon))::before {
+        color: var(--accent);
+        content: "⚙";
+        font-size: 16px;
+        line-height: 1;
+    }
+
+    /* Footer dễ bấm hơn trên điện thoại */
+    .footer-grid > div > a:not(.brand) {
+        display: inline-block;
+        padding: 3px 0;
+    }
+
+    /* Thẻ danh mục vừa khít cả màn hình 320px */
+    .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .category-tile {
+        gap: 9px;
+        min-width: 0;
+        padding: 12px;
+    }
+
+    .category-tile > span:not(.category-symbol):not(.category-arrow) {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .category-symbol {
+        flex: 0 0 auto;
+        font-size: 17px;
+        height: 34px;
+        width: 34px;
+    }
+
+    .category-arrow { font-size: 14px; }
+
+    /* Vòng sáng trang trí không tạo thanh cuộn trên máy nhỏ */
+    .auth-section { overflow: hidden; }
+}
