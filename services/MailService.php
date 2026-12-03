@@ -7,10 +7,11 @@ class MailService
      * vào data/mail/YYYY-MM-DD/*.json để xem lại trong trang quản trị khi
      * môi trường local chưa có SMTP.
      */
-    public static function send($to, $subject, $html, $context = 'general')
+    public static function send($to, $subject, $html, $context = 'general', $logWhenNoRecipient = false)
     {
         $to = trim((string) $to);
-        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        $validRecipient = filter_var($to, FILTER_VALIDATE_EMAIL) !== false;
+        if (!$validRecipient && !$logWhenNoRecipient) {
             return false;
         }
 
@@ -18,7 +19,7 @@ class MailService
         $html = (string) $html;
         $sent = false;
 
-        if (MAIL_FROM !== '') {
+        if ($validRecipient && MAIL_FROM !== '') {
             $headers = 'MIME-Version: 1.0' . "\r\n"
                 . 'Content-Type: text/html; charset=UTF-8' . "\r\n"
                 . 'From: ' . MAIL_FROM . "\r\n"
@@ -33,7 +34,9 @@ class MailService
                 return $sent;
             }
             $record = [
-                'to' => $to,
+                'to' => $validRecipient
+                    ? $to
+                    : ($to === '' ? '(chưa cấu hình email nhận thông báo)' : $to . ' (không hợp lệ)'),
                 'subject' => $subject,
                 'context' => (string) $context,
                 'sent' => $sent,
@@ -134,6 +137,48 @@ class MailService
             self::layout('Thanh toán thành công', 'Đơn hàng #' . (int) $order['id'] . ' đã được thanh toán', $content),
             'payment_success'
         );
+    }
+
+    /**
+     * Thông báo cho cửa hàng ngay khi khách thanh toán thành công.
+     * Luôn lưu vào Hộp thư demo kể cả khi chưa cấu hình email nhận thông báo.
+     */
+    public static function paymentReceived($orderId, $reference = '')
+    {
+        $order = self::order($orderId);
+        if (!$order) {
+            return false;
+        }
+
+        $shopEmail = defined('SHOP_NOTIFY_EMAIL') ? trim((string) SHOP_NOTIFY_EMAIL) : '';
+        if ($shopEmail === '') {
+            $shopEmail = trim((string) MAIL_FROM);
+        }
+        $recipients = array_values(array_filter(array_map('trim', explode(',', $shopEmail))));
+        if (!$recipients) {
+            $recipients = [''];
+        }
+
+        $reference = $reference !== '' ? $reference : (string) ($order['transaction_reference'] ?? '');
+        $content = '<p>Hệ thống vừa ghi nhận thanh toán thành công cho đơn hàng <strong>#' . (int) $order['id'] . '</strong>.</p>'
+            . '<p><strong>Khách hàng:</strong> ' . e($order['customer_name']) . '</p>'
+            . '<p><strong>Điện thoại:</strong> ' . e($order['phone'] ?: '—') . '</p>'
+            . '<p><strong>Email:</strong> ' . e($order['email'] ?: '—') . '</p>'
+            . '<p><strong>Số tiền:</strong> <strong style="color:#f05a35">' . number_format((float) $order['total_amount'], 0, ',', '.') . '₫</strong></p>'
+            . '<p><strong>Phương thức:</strong> ' . e(self::paymentLabel($order['payment_method'])) . '</p>'
+            . ($reference !== '' ? '<p><strong>Mã giao dịch:</strong> ' . e($reference) . '</p>' : '')
+            . '<p><strong>Thời gian:</strong> ' . date('d/m/Y H:i') . '</p>'
+            . self::orderTable($order)
+            . self::button('Mở đơn hàng trong quản trị', absolute_url('admin/orders/detail?id=' . (int) $order['id']));
+
+        $subject = 'Khách đã thanh toán đơn hàng #' . (int) $order['id'] . ' - TruyenThuVi';
+        $body = self::layout('Khách đã thanh toán', 'Đơn hàng #' . (int) $order['id'] . ' vừa được thanh toán', $content);
+        $sent = false;
+        foreach ($recipients as $recipient) {
+            $sent = self::send($recipient, $subject, $body, 'payment_received', true) || $sent;
+        }
+
+        return $sent;
     }
 
     public static function recent($limit = 100)

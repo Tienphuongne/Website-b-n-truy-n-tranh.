@@ -1,6 +1,18 @@
 <?php
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    $sessionSecure = !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $sessionSecure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_start();
+}
 
 $root = __DIR__ . DIRECTORY_SEPARATOR;
 require_once $root . 'configs/env.php';

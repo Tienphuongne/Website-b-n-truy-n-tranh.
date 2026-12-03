@@ -1,26 +1,56 @@
 <section class="container section-space">
     <?php if (!empty($orderComplete)): ?>
+        <?php
+        $isOnlinePayment = $orderCompletePayment && PaymentService::isOnline($orderCompletePayment['payment_method'] ?? '');
+        $isPaid = $orderCompletePayment && ($orderCompletePayment['payment_status'] ?? '') === 'paid';
+        $isCancelled = $orderCompletePayment && ($orderCompletePayment['status'] ?? '') === 'cancelled';
+        $confirmationToken = $orderCompletePayment
+            ? PaymentService::accessToken((int) $orderCompletePayment['id'], $orderCompletePayment['user_id'] ?? null)
+            : '';
+        ?>
         <div class="order-success">
             <span class="success-mark">✓</span><span class="eyebrow">ĐẶT HÀNG THÀNH CÔNG</span>
-            <h1>Cảm ơn bạn đã đặt hàng!</h1>
+            <h1>Đơn hàng đã được ghi nhận!</h1>
             <p>Mã đơn hàng của bạn là <strong>#<?= (int) $orderComplete ?></strong>. Chúng tôi sẽ liên hệ xác nhận sớm nhất.</p>
-            <?php if ($orderCompletePayment && PaymentService::isOnline($orderCompletePayment['payment_method'] ?? '')): ?>
-                <?php $isPaid = ($orderCompletePayment['payment_status'] ?? '') === 'paid'; ?>
-                <p class="mb-2">
-                    Thanh toán: <strong class="<?= $isPaid ? 'text-success' : 'text-danger' ?>"><?= $isPaid ? 'Đã thanh toán' : 'Chưa thanh toán' ?></strong>
-                    · <?= e(PaymentService::label($orderCompletePayment['payment_method'])) ?>
-                </p>
-                <?php if (!$isPaid): ?>
-                    <a class="btn btn-primary me-2" href="<?= e(url('payment/start?order=' . (int) $orderComplete)) ?>">Thanh toán ngay</a>
+
+            <?php if ($orderCompletePayment): ?>
+                <?php
+                $paymentLabel = $isCancelled
+                    ? 'Đơn đã hủy'
+                    : ($isPaid ? 'Đã thanh toán' : ($isOnlinePayment ? 'Chưa thanh toán' : 'Thanh toán khi nhận hàng'));
+                $paymentClass = $isCancelled ? 'is-cancelled' : ($isPaid || !$isOnlinePayment ? 'is-paid' : 'is-pending');
+                ?>
+                <div class="order-success-status <?= $paymentClass ?>">
+                    <span aria-hidden="true"><?= $isCancelled ? '✕' : ($isPaid || !$isOnlinePayment ? '✓' : '◷') ?></span>
+                    <?= e($paymentLabel) ?>
+                </div>
+                <div class="order-success-meta">
+                    <div><small>Phương thức</small><strong><?= e(PaymentService::label($orderCompletePayment['payment_method'] ?? '')) ?></strong></div>
+                    <div><small>Tổng thanh toán</small><strong><?= number_format((float) $orderCompletePayment['total_amount'], 0, ',', '.') ?>₫</strong></div>
+                    <div><small>Ngày đặt</small><strong><?= e(date('d/m/Y H:i', strtotime((string) $orderCompletePayment['created_at']))) ?></strong></div>
+                </div>
+                <?php if ($isOnlinePayment && !$isPaid && !$isCancelled): ?>
+                    <p class="order-success-notice is-pending">Sau khi thanh toán thành công, cửa hàng sẽ nhận được thông báo tự động.</p>
+                    <a class="btn btn-primary" href="<?= e(url('payment/start?order=' . (int) $orderComplete . '&token=' . rawurlencode($confirmationToken))) ?>">Thanh toán ngay</a>
+                <?php elseif ($isPaid && !$isCancelled): ?>
+                    <p class="order-success-notice">Cửa hàng đã nhận được thông báo thanh toán và sẽ xử lý đơn hàng của bạn.</p>
                 <?php endif; ?>
             <?php endif; ?>
-            <a class="btn btn-primary" href="<?= e(url('products')) ?>">Tiếp tục khám phá</a>
+
+            <div class="order-success-actions">
+                <a class="btn btn-outline-primary" href="<?= e(url('products')) ?>">Tiếp tục khám phá</a>
+                <?php if (!empty($_SESSION['user'])): ?>
+                    <a class="btn btn-outline-primary" href="<?= e(url('account?tab=orders')) ?>">Xem đơn hàng</a>
+                <?php endif; ?>
+            </div>
+            <p class="secure-note">Thông tin đơn hàng chỉ hiển thị trong phiên đặt hàng hiện tại hoặc tài khoản sở hữu. Không chia sẻ liên kết xác nhận cho người khác.</p>
         </div>
     <?php elseif (!empty($items)): ?>
         <?php $subtotal = 0; foreach ($items as $item) { $subtotal += (float) $item['sale_price'] * (int) $item['quantity']; } ?>
         <div class="page-heading"><div><span class="eyebrow">SẮP HOÀN TẤT</span><h1>Thanh toán</h1></div></div>
         <form action="<?= e(url('checkout')) ?>" method="post" class="checkout-layout" data-checkout-form>
             <?= csrf_field() ?>
+            <input type="hidden" name="checkout_token" value="<?= e($checkoutToken ?? '') ?>">
             <section class="checkout-card">
                 <h2>Thông tin nhận hàng</h2>
                 <?php
@@ -165,11 +195,11 @@
                     <?php endif; ?>
                 </div>
                 <div class="summary-row"><span>Tạm tính</span><strong><?= number_format($subtotal, 0, ',', '.') ?>₫</strong></div>
-                <div class="summary-row"><span>Phí vận chuyển</span><strong>30.000₫</strong></div>
+                <div class="summary-row"><span>Phí vận chuyển</span><strong><?= number_format((float) $shippingFee, 0, ',', '.') ?>₫</strong></div>
                 <div class="summary-row" data-checkout-discount-row <?= $discount > 0 ? '' : 'hidden' ?>><span>Giảm giá</span><strong data-checkout-discount>-<?= number_format($discount, 0, ',', '.') ?>₫</strong></div>
-                <div class="summary-row summary-total"><span>Tổng thanh toán</span><strong data-checkout-total><?= number_format($subtotal + 30000 - $discount, 0, ',', '.') ?>₫</strong></div>
+                <div class="summary-row summary-total"><span>Tổng thanh toán</span><strong data-checkout-total><?= number_format($subtotal + (float) $shippingFee - $discount, 0, ',', '.') ?>₫</strong></div>
                 <button class="btn btn-primary w-100" type="submit">Xác nhận đặt hàng</button>
-                <p class="secure-note">Bằng việc đặt hàng, bạn đồng ý với chính sách mua hàng.</p>
+                <p class="secure-note">Mỗi đơn hàng chỉ được xác nhận một lần. Bằng việc đặt hàng, bạn đồng ý với chính sách mua hàng.</p>
             </aside>
         </form>
     <?php else: ?>

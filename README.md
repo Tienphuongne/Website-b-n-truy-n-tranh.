@@ -56,6 +56,7 @@ Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF t
 - Khi có `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET`, phương thức VNPAY chuyển sang cổng Sandbox thật và xác thực chữ ký ở `payment/vnpay-return` + `payment/vnpay-ipn`.
 - Khi chưa cấu hình, VNPAY/MoMo/thẻ dùng cổng demo tại `payment/gateway`: bấm **Thanh toán thành công** để mô phỏng giao dịch, hoặc **Mô phỏng thất bại** để thử lại.
 - Đơn online sau khi thanh toán thành công chuyển sang **Chờ lấy hàng**, ghi nhận `payments.status = paid`, lưu mã giao dịch và gửi email xác nhận thanh toán.
+- Ngay khi khách thanh toán thành công, hệ thống gửi thông báo cho cửa hàng qua `SHOP_NOTIFY_EMAIL` (nhiều địa chỉ cách nhau bằng dấu phẩy; để trống sẽ dùng `MAIL_FROM`). Thông báo luôn được lưu ở **Hộp thư demo** kể cả khi chưa cấu hình email nhận.
 - Khách đã đăng nhập có nút **Thanh toán ngay** cho đơn online chưa thanh toán trong trang tài khoản.
 
 ### Email giao dịch

@@ -62,6 +62,7 @@ $addressJsVersion = is_file(PATH_ROOT . 'assets/js/vietnam-addresses.js') ? (str
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
     <meta name="theme-color" content="#f05a35">
     <title><?= e($pageTitle) ?></title>
     <script>

@@ -26,13 +26,15 @@
                 </div>
             <?php endif; ?>
 
-            <form method="post" action="<?= e(url('payment/demo')) ?>" class="mt-3 d-flex gap-2 flex-wrap">
+            <form method="post" action="<?= e(url('payment/demo')) ?>" class="mt-3 d-flex gap-2 flex-wrap" data-confirm="Xác nhận thanh toán đơn hàng #<?= (int) $order['id'] ?> với số tiền <?= number_format((float) $order['total_amount'], 0, ',', '.') ?>₫?">
                 <?= csrf_field() ?>
                 <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
+                <input type="hidden" name="payment_token" value="<?= e($paymentToken ?? '') ?>">
                 <button class="btn btn-primary" type="submit" name="result" value="success">Thanh toán thành công</button>
                 <button class="btn btn-outline-secondary" type="submit" name="result" value="fail">Mô phỏng thất bại</button>
                 <a class="btn btn-link" href="<?= e(url('account?tab=orders&order=' . (int) $order['id'])) ?>">Xem đơn hàng</a>
             </form>
+            <p class="secure-note">Giao dịch demo chỉ được phép khi cổng thanh toán thật chưa cấu hình. Mọi thao tác đều được kiểm tra phiên và CSRF.</p>
         </section>
 
         <aside class="summary-card checkout-summary">
@@ -44,7 +46,7 @@
                 <li>Thất bại: đơn giữ nguyên <strong>Chờ xác nhận</strong> để bạn thử lại.</li>
                 <li>Mỗi kết quả đều được lưu vào <code>data/mail/</code> và xem tại <strong>Quản trị → Hộp thư demo</strong>.</li>
             </ul>
-            <a class="btn btn-outline-primary w-100" href="<?= e(url('checkout?success=' . (int) $order['id'])) ?>">Quay lại đơn hàng</a>
+            <a class="btn btn-outline-primary w-100" href="<?= e(url('checkout?success=' . (int) $order['id'] . '&token=' . rawurlencode($paymentToken ?? ''))) ?>">Quay lại đơn hàng</a>
         </aside>
     </div>
 </section>

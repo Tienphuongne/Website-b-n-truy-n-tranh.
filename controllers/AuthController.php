@@ -218,6 +218,8 @@ class AuthController extends BaseController
         }
         clear_remember_cookie();
         unset($_SESSION['user']);
+        // Không giữ quyền xem đơn / token thanh toán sau khi đăng xuất.
+        unset($_SESSION['payment_access'], $_SESSION['_payment_access_secret'], $_SESSION['checkout_token']);
         session_regenerate_id(true);
         flash('success', 'Bạn đã đăng xuất.');
         redirect('');

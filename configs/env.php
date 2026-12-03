@@ -82,8 +82,13 @@ unset($fallbackModels);
 // khi chưa cấu hình email. Production luôn gửi link qua email.
 define('APP_ENV', strtolower(getenv('APP_ENV') ?: 'production'));
 define('MAIL_FROM', getenv('MAIL_FROM') ?: '');
+// Email nhận thông báo khi khách thanh toán thành công. Có thể nhập nhiều địa chỉ
+// cách nhau bằng dấu phẩy. Để trống sẽ dùng MAIL_FROM, hoặc chỉ lưu vào Hộp thư demo.
+define('SHOP_NOTIFY_EMAIL', getenv('SHOP_NOTIFY_EMAIL') ?: '');
 
 // Cổng thanh toán online VNPay. Để trống hai biến đầu để chạy cổng demo local.
+// Thanh toán demo: auto (chỉ bật khi cổng thật chưa cấu hình), 1 (bật), 0 (tắt).
+define('PAYMENT_DEMO_MODE', strtolower(getenv('PAYMENT_DEMO_MODE') ?: 'auto'));
 define('VNPAY_TMN_CODE', getenv('VNPAY_TMN_CODE') ?: '');
 define('VNPAY_HASH_SECRET', getenv('VNPAY_HASH_SECRET') ?: '');
 define('VNPAY_URL', getenv('VNPAY_URL') ?: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');

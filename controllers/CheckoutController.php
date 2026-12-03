@@ -10,17 +10,25 @@ class CheckoutController extends BaseController
         $databaseError = null;
         $coupon = null;
         $discount = 0;
+        $userId = !empty($_SESSION['user']['id']) ? (int) $_SESSION['user']['id'] : 0;
+        $userEmail = (string) ($_SESSION['user']['email'] ?? '');
         $orderComplete = filter_input(INPUT_GET, 'success', FILTER_VALIDATE_INT) ?: 0;
         $orderCompletePayment = null;
         if ($orderComplete > 0) {
             try {
-                $orderCompletePayment = (new OrderModel())->getForPayment($orderComplete);
+                $confirmation = (new OrderModel())->getForConfirmation($orderComplete);
+                if ($confirmation && PaymentService::canAccessOrder($confirmation, request_string($_GET, 'token'))) {
+                    $orderCompletePayment = $confirmation;
+                } else {
+                    flash('warning', 'Liên kết xác nhận đơn hàng không hợp lệ hoặc đã hết hạn.');
+                    redirect('');
+                }
             } catch (PDOException | RuntimeException $exception) {
                 error_log($exception->getMessage());
+                flash('danger', $this->reportDatabaseFailure($exception));
+                redirect('');
             }
         }
-        $userId = !empty($_SESSION['user']['id']) ? (int) $_SESSION['user']['id'] : 0;
-        $userEmail = (string) ($_SESSION['user']['email'] ?? '');
         $voucherSummary = ['available' => 0, 'used' => 0, 'total' => 0, 'codes' => []];
 
         $savedAddresses = [];
@@ -133,6 +141,19 @@ class CheckoutController extends BaseController
                 }
             }
 
+            // Token dùng một lần: chặn gửi lặp form và tạo trùng đơn hàng.
+            $submittedCheckoutToken = request_string($_POST, 'checkout_token');
+            $sessionCheckoutToken = (string) ($_SESSION['checkout_token'] ?? '');
+            if (
+                $submittedCheckoutToken === ''
+                || $sessionCheckoutToken === ''
+                || !hash_equals($sessionCheckoutToken, $submittedCheckoutToken)
+            ) {
+                flash('danger', 'Phiên xác nhận đơn hàng đã hết hạn. Vui lòng kiểm tra lại giỏ hàng và thử lại.');
+                redirect('checkout');
+            }
+            unset($_SESSION['checkout_token']);
+
             $customer = [
                 'full_name' => trim(request_string($_POST, 'full_name')),
                 'phone' => trim(request_string($_POST, 'phone')),
@@ -142,8 +163,8 @@ class CheckoutController extends BaseController
                 'address' => trim(request_string($_POST, 'address')),
                 'note' => trim(request_string($_POST, 'note')),
             ];
-            $paymentMethod = $_POST['payment_method'] ?? 'cod';
-            $shippingMethod = $_POST['shipping_method'] ?? 'standard';
+            $paymentMethod = strtolower(trim(request_string($_POST, 'payment_method', 'cod')));
+            $shippingMethod = strtolower(trim(request_string($_POST, 'shipping_method', 'standard')));
             if (!array_key_exists($shippingMethod, $this->shippingFees)) {
                 $shippingMethod = 'standard';
             }
@@ -188,11 +209,15 @@ class CheckoutController extends BaseController
                     } catch (Throwable $mailException) {
                         error_log($mailException->getMessage());
                     }
+                    $accessToken = PaymentService::accessToken(
+                        (int) $orderId,
+                        $userId > 0 ? $userId : null
+                    );
+                    $_SESSION['payment_access'][(int) $orderId] = time() + 3600;
                     if (PaymentService::isOnline($paymentMethod)) {
-                        $_SESSION['payment_access'][(int) $orderId] = true;
-                        redirect('payment/start?order=' . $orderId);
+                        redirect('payment/start?order=' . (int) $orderId . '&token=' . rawurlencode($accessToken));
                     }
-                    redirect('checkout?success=' . $orderId);
+                    redirect('checkout?success=' . (int) $orderId . '&token=' . rawurlencode($accessToken));
                 } catch (DomainException $exception) {
                     flash('warning', $exception->getMessage());
                 } catch (PDOException | RuntimeException $exception) {
@@ -222,6 +247,14 @@ class CheckoutController extends BaseController
         } catch (PDOException | RuntimeException $exception) {
             error_log($exception->getMessage());
             $databaseError = 'Chưa thể tải thông tin thanh toán.';
+        }
+
+        $checkoutToken = '';
+        if (empty($orderComplete) && !empty($items)) {
+            if (empty($_SESSION['checkout_token']) || !is_string($_SESSION['checkout_token'])) {
+                $_SESSION['checkout_token'] = bin2hex(random_bytes(32));
+            }
+            $checkoutToken = $_SESSION['checkout_token'];
         }
 
         $title = 'Thanh toán';
@@ -265,6 +298,27 @@ class CheckoutController extends BaseController
             if ($customer[$field] === '') {
                 $errors[] = 'Vui lòng nhập đầy đủ thông tin nhận hàng.';
                 break;
+            }
+        }
+        $limits = [
+            'full_name' => 120,
+            'phone' => 20,
+            'email' => 190,
+            'city' => 120,
+            'district' => 120,
+            'address' => 255,
+            'note' => 1000,
+        ];
+        foreach ($limits as $field => $maxLength) {
+            if (mb_strlen($customer[$field]) > $maxLength) {
+                $errors[] = 'Thông tin đặt hàng quá dài. Vui lòng rút gọn lại.';
+                break;
+            }
+        }
+        if ($customer['phone'] !== '') {
+            $phoneDigits = preg_replace('/[\s.\-()]/', '', $customer['phone']);
+            if (!is_string($phoneDigits) || !preg_match('/^(0|\+84)[0-9]{9}$/', $phoneDigits)) {
+                $errors[] = 'Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0).';
             }
         }
         if ($customer['email'] !== '' && !filter_var($customer['email'], FILTER_VALIDATE_EMAIL)) {

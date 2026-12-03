@@ -903,8 +903,28 @@ class OrderModel extends BaseModel
     }
 
     /**
+     * Dữ liệu tối thiểu cho trang xác nhận đơn hàng, không kèm thông tin liên hệ.
+     */
+    public function getForConfirmation($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.id, o.user_id, o.payment_method, o.status, o.created_at, o.total_amount,
+                    p.status AS payment_status
+             FROM orders o
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        return $order ?: null;
+    }
+
+    /**
      * Ghi nhận kết quả thanh toán online. Idempotent: gọi lại nhiều lần
      * (VNPay IPN + return URL) không làm thay đổi trạng thái sai.
+     * Trả về true nếu đây là lần đầu ghi nhận thanh toán thành công.
      */
     public function markPaymentResult($orderId, $paid, $reference = '')
     {
@@ -917,32 +937,49 @@ class OrderModel extends BaseModel
             if (!$order) {
                 throw new DomainException('Không tìm thấy đơn hàng.');
             }
+            if ($order['status'] === 'cancelled') {
+                throw new DomainException('Đơn hàng đã hủy, không thể ghi nhận thanh toán.');
+            }
 
             $payment = $this->execute(
                 'SELECT id, status FROM payments
                  WHERE order_id = :order_id ORDER BY id DESC LIMIT 1 FOR UPDATE',
                 ['order_id' => (int) $orderId]
             )->fetch();
+            if (!$payment) {
+                throw new DomainException('Không tìm thấy giao dịch thanh toán của đơn hàng.');
+            }
 
+            $newlyPaid = false;
             if ($paid) {
-                if ($payment && $payment['status'] !== 'paid') {
-                    $this->execute(
-                        "UPDATE payments
-                         SET status = 'paid', paid_at = NOW(), transaction_reference = :reference
-                         WHERE id = :id",
-                        [
-                            'reference' => $reference !== '' ? limit_text($reference, 190) : null,
-                            'id' => (int) $payment['id'],
-                        ]
-                    );
+                if ($payment['status'] === 'paid') {
+                    $this->pdo->commit();
+
+                    return false;
                 }
-                if ($order['status'] === 'pending') {
+                if (!in_array($payment['status'], ['pending', 'failed'], true)) {
+                    $this->pdo->commit();
+
+                    return false;
+                }
+
+                $update = $this->execute(
+                    "UPDATE payments
+                     SET status = 'paid', paid_at = NOW(), transaction_reference = :reference
+                     WHERE id = :id AND status IN ('pending', 'failed')",
+                    [
+                        'reference' => $reference !== '' ? limit_text($reference, 190) : null,
+                        'id' => (int) $payment['id'],
+                    ]
+                );
+                $newlyPaid = $update->rowCount() > 0;
+                if ($newlyPaid && $order['status'] === 'pending') {
                     $this->execute(
                         "UPDATE orders SET status = 'confirmed' WHERE id = :id",
                         ['id' => (int) $orderId]
                     );
                 }
-            } elseif ($payment && $payment['status'] === 'pending') {
+            } elseif ($payment['status'] === 'pending') {
                 $this->execute(
                     "UPDATE payments SET status = 'failed' WHERE id = :id",
                     ['id' => (int) $payment['id']]
@@ -951,7 +988,7 @@ class OrderModel extends BaseModel
 
             $this->pdo->commit();
 
-            return true;
+            return $newlyPaid;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
