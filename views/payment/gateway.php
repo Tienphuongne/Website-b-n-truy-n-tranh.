@@ -50,10 +50,11 @@
                     <dl class="bank-transfer-details">
                         <div><dt>Ví/Cổng</dt><dd><?= e($walletName) ?></dd></div>
                         <div><dt>Mã đơn</dt><dd><strong>#<?= $orderId ?></strong></dd></div>
-                        <div><dt>Số tiền</dt><dd><strong class="bank-transfer-amount"><?= number_format($amount, 0, ',', '.') ?>₫</strong></dd></div>
-                        <div><dt>Mã demo</dt><dd><code><?= e($demoCode) ?></code></dd></div>
-                        <div><dt>Nội dung</dt><dd><code><?= e($demoPayload) ?></code></dd></div>
+                        <div><dt>Số tiền</dt><dd><strong class="bank-transfer-amount"><?= number_format($amount, 0, ',', '.') ?>₫</strong> <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e((string) (int) round($amount)) ?>">Sao chép</button></dd></div>
+                        <div><dt>Mã demo</dt><dd><code><?= e($demoCode) ?></code> <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e($demoCode) ?>">Sao chép</button></dd></div>
+                        <div><dt>Nội dung</dt><dd><code><?= e($demoPayload) ?></code> <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e($demoPayload) ?>">Sao chép</button></dd></div>
                     </dl>
+                    <p class="small text-muted" data-copy-feedback aria-live="polite" style="margin-top:8px;min-height:1.2em;"></p>
                     <p class="bank-transfer-note">Đây là mã QR/mã giao dịch demo để kiểm thử luồng thanh toán. Không có giao dịch tiền thật.</p>
                 </div>
             <?php endif; ?>

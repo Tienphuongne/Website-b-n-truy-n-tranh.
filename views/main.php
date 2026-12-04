@@ -80,6 +80,25 @@ $addressJsVersion = is_file(PATH_ROOT . 'assets/js/vietnam-addresses.js') ? (str
             img.replaceWith(placeholder);
         }
 
+        document.addEventListener('click', async function (event) {
+            var btn = event.target.closest('[data-copy-text]');
+            if (!btn) return;
+            var text = btn.getAttribute('data-copy-text') || '';
+            var feedback = btn.closest('.bank-transfer-card') ? btn.closest('.bank-transfer-card').querySelector('[data-copy-feedback]') : null;
+            try {
+                await navigator.clipboard.writeText(text);
+                if (feedback) feedback.textContent = 'Đã sao chép: ' + text;
+            } catch (e) {
+                var ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); if (feedback) feedback.textContent = 'Đã sao chép: ' + text; }
+                catch (err) { if (feedback) feedback.textContent = 'Không thể sao chép, vui lòng copy thủ công.'; }
+                document.body.removeChild(ta);
+            }
+            if (feedback) setTimeout(function(){ feedback.textContent = ''; }, 2500);
+        });
+
         document.addEventListener('error', function (event) {
             var img = event.target;
             if (!img || img.tagName !== 'IMG' || img.dataset.fallbackApplied) {

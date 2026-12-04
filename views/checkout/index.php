@@ -54,11 +54,30 @@
                         <?php endif; ?>
                         <dl class="bank-transfer-details">
                             <div><dt>Ngân hàng</dt><dd><?= e($bankInfo['bank_name']) ?></dd></div>
-                            <div><dt>Số tài khoản</dt><dd><strong><?= e($bankInfo['account']) ?></strong></dd></div>
+                            <div>
+                                <dt>Số tài khoản</dt>
+                                <dd>
+                                    <strong><?= e($bankInfo['account']) ?></strong>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e($bankInfo['account']) ?>">Sao chép</button>
+                                </dd>
+                            </div>
                             <div><dt>Chủ tài khoản</dt><dd><?= e($bankInfo['account_name']) ?></dd></div>
-                            <div><dt>Số tiền</dt><dd><strong class="bank-transfer-amount"><?= number_format((float) $bankInfo['amount'], 0, ',', '.') ?>₫</strong></dd></div>
-                            <div><dt>Nội dung</dt><dd><code><?= e($bankInfo['content']) ?></code></dd></div>
+                            <div>
+                                <dt>Số tiền</dt>
+                                <dd>
+                                    <strong class="bank-transfer-amount"><?= number_format((float) $bankInfo['amount'], 0, ',', '.') ?>₫</strong>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e((string) (int) $bankInfo['amount']) ?>">Sao chép</button>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Nội dung</dt>
+                                <dd>
+                                    <code><?= e($bankInfo['content']) ?></code>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy-text="<?= e($bankInfo['content']) ?>">Sao chép</button>
+                                </dd>
+                            </div>
                         </dl>
+                        <p class="small text-muted" data-copy-feedback aria-live="polite" style="margin-top:8px;min-height:1.2em;"></p>
                         <?php if (!empty($bankInfo['is_demo'])): ?>
                             <p class="bank-transfer-note">Đây là mã QR demo để thử luồng thanh toán. Vui lòng không chuyển tiền thật vào tài khoản này.</p>
                         <?php else: ?>
