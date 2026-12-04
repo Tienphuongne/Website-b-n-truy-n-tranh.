@@ -319,6 +319,7 @@ class AdminModel extends BaseModel
     public function getOrderDetail($orderId)
     {
         (new OrderModel())->ensureTrackingColumns();
+        (new OrderModel())->ensureAdminNoteColumn();
         $order = $this->execute(
             "SELECT o.*, c.code AS coupon_code,
                     p.status AS payment_status, p.transaction_reference, p.paid_at

@@ -126,7 +126,8 @@ class AdminController extends BaseController
                         $orderModel->updateTracking(
                             $id,
                             limit_text(trim(request_string($_POST, 'shipping_carrier')), 100),
-                            limit_text(trim(request_string($_POST, 'tracking_code')), 120)
+                            limit_text(trim(request_string($_POST, 'tracking_code')), 120),
+                            request_string($_POST, 'admin_note')
                         );
                         try {
                             MailService::orderStatusChanged((int) $id, $previousStatus);
@@ -262,7 +263,10 @@ class AdminController extends BaseController
             }
 
             $reference = 'BANK-' . date('YmdHis') . '-' . (int) $orderId;
-            $newlyPaid = (new OrderModel())->markPaymentResult((int) $orderId, true, $reference);
+            $orderModel = new OrderModel();
+            $newlyPaid = $orderModel->markPaymentResult((int) $orderId, true, $reference);
+            $adminName = (string) ($_SESSION['user']['name'] ?? 'Admin');
+            $orderModel->appendAdminNote((int) $orderId, '[' . date('d/m/Y H:i') . '] ' . $adminName . ' xac nhan da nhan thanh toan (' . $method . ', ref: ' . $reference . ').');
             if ($newlyPaid) {
                 try {
                     MailService::paymentSuccess((int) $orderId, $reference);

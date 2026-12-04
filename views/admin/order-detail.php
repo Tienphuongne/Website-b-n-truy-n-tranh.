@@ -116,6 +116,10 @@ foreach ($items as $item) {
                 <label class="form-label" for="tracking-code">Mã vận đơn</label>
                 <input class="form-control" id="tracking-code" name="tracking_code" maxlength="120" value="<?= e($order['tracking_code'] ?? '') ?>" placeholder="Nhập mã vận đơn">
             </div>
+            <div class="col-12">
+                <label class="form-label" for="admin-note">Ghi chú nội bộ (admin)</label>
+                <textarea class="form-control" id="admin-note" name="admin_note" rows="3" placeholder="Ghi chú đối soát, xác nhận chuyển khoản, lưu ý xử lý..."><?= e($order['admin_note'] ?? '') ?></textarea>
+            </div>
         </div>
         <div class="mt-3">
             <button class="btn btn-primary" type="submit">Lưu cập nhật</button>

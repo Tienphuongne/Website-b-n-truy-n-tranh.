@@ -324,23 +324,61 @@ class OrderModel extends BaseModel
         }
     }
 
-    public function updateTracking($orderId, $carrier, $trackingCode)
+    public function ensureAdminNoteColumn()
+    {
+        $column = $this->execute(
+            "SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'orders'
+               AND COLUMN_NAME = 'admin_note'
+             LIMIT 1"
+        )->fetch();
+        if (!$column) {
+            $this->execute("ALTER TABLE orders ADD COLUMN admin_note TEXT NULL AFTER tracking_code");
+        }
+    }
+
+    public function updateTracking($orderId, $carrier, $trackingCode, $adminNote = null)
     {
         $this->ensureTrackingColumns();
+        $this->ensureAdminNoteColumn();
         $carrier = limit_text(trim((string) $carrier), 100);
         $trackingCode = limit_text(trim((string) $trackingCode), 120);
+        $adminNote = $adminNote === null ? null : trim((string) $adminNote);
 
         $this->execute(
             'UPDATE orders
              SET shipping_carrier = :carrier,
-                 tracking_code = :tracking_code
+                 tracking_code = :tracking_code,
+                 admin_note = :admin_note
              WHERE id = :id',
             [
                 'carrier' => $carrier !== '' ? $carrier : null,
                 'tracking_code' => $trackingCode !== '' ? $trackingCode : null,
+                'admin_note' => ($adminNote !== null && $adminNote !== '') ? $adminNote : null,
                 'id' => (int) $orderId,
             ]
         );
+    }
+
+    public function appendAdminNote($orderId, $note)
+    {
+        $this->ensureAdminNoteColumn();
+        $note = trim((string) $note);
+        if ($note === '') {
+            return;
+        }
+        $order = $this->execute('SELECT admin_note FROM orders WHERE id = :id LIMIT 1', ['id' => (int) $orderId])->fetch();
+        if (!$order) {
+            return;
+        }
+        $existing = trim((string) ($order['admin_note'] ?? ''));
+        $merged = $existing === '' ? $note : ($existing . "\n" . $note);
+        $this->execute('UPDATE orders SET admin_note = :note WHERE id = :id', [
+            'note' => $merged,
+            'id' => (int) $orderId,
+        ]);
     }
 
     /**
