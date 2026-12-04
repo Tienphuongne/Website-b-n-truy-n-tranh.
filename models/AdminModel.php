@@ -192,6 +192,14 @@ class AdminModel extends BaseModel
             )->fetchColumn(),
             'daily_revenue' => $dailyRevenue,
             'status_counts' => $statusCounts,
+            'pending_transfer_orders' => (int) $this->execute(
+                "SELECT COUNT(*)
+                 FROM orders o
+                 INNER JOIN payments p ON p.id = (SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id)
+                 WHERE o.payment_method = 'bank_transfer'
+                   AND o.status <> 'cancelled'
+                   AND p.status <> 'paid'"
+            )->fetchColumn(),
             'recent_orders' => $this->execute(
                 'SELECT id, customer_name, total_amount, status, created_at
                  FROM orders ORDER BY created_at DESC LIMIT 8'

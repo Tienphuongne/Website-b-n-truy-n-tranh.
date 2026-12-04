@@ -14,7 +14,20 @@
         $maxRevenue = max($maxRevenue, (float) $day['value']);
     }
     $maxRevenue = $maxRevenue > 0 ? $maxRevenue : 1;
+    $pendingTransferOrders = (int) ($metrics['pending_transfer_orders'] ?? 0);
     ?>
+    <?php if ($pendingTransferOrders > 0): ?>
+        <div class="admin-panel" style="margin-bottom:16px;border-left:4px solid #f0a202;">
+            <div class="admin-panel-heading" style="margin-bottom:0;align-items:center;gap:12px;">
+                <div>
+                    <h2 style="margin-bottom:4px;">Chờ xác nhận chuyển khoản</h2>
+                    <p class="mb-0 text-muted">Có <strong><?= number_format($pendingTransferOrders) ?></strong> đơn chuyển khoản chưa được xác nhận thanh toán.</p>
+                </div>
+                <a class="btn btn-primary btn-sm" href="<?= e(url('admin/orders?payment_filter=pending_transfer')) ?>">Xem đơn cần xác nhận</a>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <div class="admin-metric-grid">
         <article class="admin-metric"><span>Sản phẩm</span><strong><?= number_format($metrics['products']) ?></strong><small>Trong cửa hàng</small></article>
         <article class="admin-metric"><span>Đơn hàng</span><strong><?= number_format($metrics['orders']) ?></strong><small>Tất cả trạng thái</small></article>
