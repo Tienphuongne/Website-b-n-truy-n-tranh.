@@ -60,11 +60,19 @@ class AdminModel extends BaseModel
             'fields' => [['name' => 'name', 'label' => 'Tên nhà xuất bản', 'type' => 'text', 'required' => true]],
         ],
         'orders' => [
-            'title' => 'Đơn hàng', 'query' => 'SELECT id, customer_name, total_amount, status, created_at FROM orders ORDER BY created_at DESC LIMIT 100',
-            'table' => 'orders', 'create' => false, 'edit' => true, 'delete' => false, 'detail' => true,
-            'fields' => [['name' => 'status', 'label' => 'Trạng thái đơn hàng', 'type' => 'select', 'options' => ['pending' => 'Chờ xác nhận', 'confirmed' => 'Chờ lấy hàng', 'picked_up' => 'Lấy hàng thành công', 'shipping' => 'Đang giao', 'completed' => 'Hoàn tất', 'cancelled' => 'Đã hủy']]],
-        ],
-        'returns' => [
+                'title' => 'Đơn hàng',
+                'query' => "SELECT o.id, o.customer_name, o.total_amount, o.payment_method,
+                                   COALESCE(p.status, 'pending') AS payment_status,
+                                   o.status, o.created_at
+                            FROM orders o
+                            LEFT JOIN payments p ON p.id = (
+                                SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+                            )
+                            ORDER BY o.created_at DESC, o.id DESC
+                            LIMIT 100",
+                'table' => 'orders', 'create' => false, 'edit' => true, 'delete' => false, 'detail' => true,
+            ],
+            'returns' => [
             'title' => 'Yêu cầu trả hàng',
             'query' => 'SELECT rr.id, rr.order_id, o.customer_name, rr.reason, rr.status, rr.created_at
                         FROM return_requests rr

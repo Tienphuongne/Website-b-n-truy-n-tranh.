@@ -171,7 +171,34 @@ class AdminController extends BaseController
                 return;
             }
 
-            $resource = $model->getResource($key);
+                    $resource = $model->getResource($key);
+        $orderPaymentFilter = trim((string) ($_GET['payment_filter'] ?? ''));
+        if ($key === 'orders' && $resource && !empty($resource['rows'])) {
+            $counts = ['all' => count($resource['rows']), 'pending_transfer' => 0, 'paid' => 0, 'unpaid' => 0];
+            foreach ($resource['rows'] as $r) {
+                $ps = (string) ($r['payment_status'] ?? 'pending');
+                $pm = (string) ($r['payment_method'] ?? '');
+                if ($ps === 'paid') $counts['paid']++;
+                if ($ps !== 'paid') $counts['unpaid']++;
+                if ($pm === 'bank_transfer' && $ps !== 'paid' && ($r['status'] ?? '') !== 'cancelled') $counts['pending_transfer']++;
+            }
+            $resource['payment_counts'] = $counts;
+            if ($orderPaymentFilter === 'pending_transfer') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_method'] ?? '') === 'bank_transfer'
+                        && ($r['payment_status'] ?? 'pending') !== 'paid'
+                        && ($r['status'] ?? '') !== 'cancelled';
+                }));
+            } elseif ($orderPaymentFilter === 'paid') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_status'] ?? 'pending') === 'paid';
+                }));
+            } elseif ($orderPaymentFilter === 'unpaid') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_status'] ?? 'pending') !== 'paid';
+                }));
+            }
+        }
         } catch (DomainException $exception) {
             flash('danger', $exception->getMessage());
             redirect($this->formTarget($key, $task, $id));
