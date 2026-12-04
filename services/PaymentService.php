@@ -14,7 +14,7 @@ class PaymentService
      * Cổng demo chỉ được phép khi cổng thật tương ứng chưa cấu hình.
      * Có thể tắt hoàn toàn bằng PAYMENT_DEMO_MODE=0 trong .env.
      */
-    public static function demoEnabled($method)
+        public static function demoEnabled($method)
     {
         if (!self::isOnline($method)) {
             return false;
@@ -28,8 +28,75 @@ class PaymentService
             return true;
         }
 
-        // auto: không bao giờ mô phỏng một cổng đang được cấu hình thật.
+        // auto: khong mo phong cong da cau hinh that.
         return $method === 'vnpay' ? !self::vnpayConfigured() : true;
+    }
+
+    public static function isAvailable($method)
+    {
+        $method = (string) $method;
+        if (in_array($method, ['cod', 'bank_transfer'], true)) {
+            return true;
+        }
+        if (!self::isOnline($method)) {
+            return false;
+        }
+        if ($method === 'vnpay' && self::vnpayConfigured()) {
+            return true;
+        }
+        return self::demoEnabled($method);
+    }
+
+    public static function isDemoMethod($method)
+    {
+        $method = (string) $method;
+        if (!self::isOnline($method)) {
+            return false;
+        }
+        if ($method === 'vnpay' && self::vnpayConfigured()) {
+            return false;
+        }
+        return self::demoEnabled($method);
+    }
+
+    /**
+     * Thong tin chuyen khoan + QR. Mac dinh la tai khoan demo.
+     */
+    public static function bankTransferInfo(array $order)
+    {
+        $orderId = (int) ($order['id'] ?? 0);
+        $amount = max(0, (int) round((float) ($order['total_amount'] ?? 0)));
+        $content = 'TT DH' . $orderId;
+        $bankCode = defined('BANK_TRANSFER_BANK_CODE') ? trim((string) BANK_TRANSFER_BANK_CODE) : '';
+        $bankName = defined('BANK_TRANSFER_BANK_NAME') ? trim((string) BANK_TRANSFER_BANK_NAME) : '';
+        $account = defined('BANK_TRANSFER_ACCOUNT') ? trim((string) BANK_TRANSFER_ACCOUNT) : '';
+        $accountName = defined('BANK_TRANSFER_ACCOUNT_NAME') ? trim((string) BANK_TRANSFER_ACCOUNT_NAME) : '';
+        $customQr = defined('BANK_TRANSFER_QR_IMAGE') ? trim((string) BANK_TRANSFER_QR_IMAGE) : '';
+
+        $qrUrl = $customQr;
+        if ($qrUrl === '' && $bankCode !== '' && $account !== '') {
+            $qrUrl = 'https://img.vietqr.io/image/'
+                . rawurlencode($bankCode . '-' . $account) . '-compact2.png'
+                . '?amount=' . $amount
+                . '&addInfo=' . rawurlencode($content)
+                . '&accountName=' . rawurlencode($accountName);
+        }
+
+        $demo = true;
+        if (defined('BANK_TRANSFER_DEMO')) {
+            $demo = !in_array(strtolower((string) BANK_TRANSFER_DEMO), ['0', 'off', 'false', 'no'], true);
+        }
+
+        return [
+            'bank_code' => $bankCode,
+            'bank_name' => $bankName !== '' ? $bankName : $bankCode,
+            'account' => $account,
+            'account_name' => $accountName,
+            'amount' => $amount,
+            'content' => $content,
+            'qr_url' => $qrUrl,
+            'is_demo' => $demo,
+        ];
     }
 
     /**

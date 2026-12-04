@@ -219,17 +219,39 @@ if (!function_exists('product_image_url')) {
         if (empty($coverImage)) {
             return '';
         }
+        $coverImage = trim((string) $coverImage);
+        if ($coverImage === '') {
+            return '';
+        }
         if (str_starts_with($coverImage, 'http://') || str_starts_with($coverImage, 'https://')) {
             return $coverImage;
         }
-        // Thêm số phiên bản để trình duyệt tải lại bìa sau khi sửa file SVG.
+
         $appendVersion = static function ($url) {
             return str_contains($url, '?') ? $url . '&v=2' : $url . '?v=2';
         };
-        if (str_starts_with($coverImage, 'assets/')) {
-            return $appendVersion(BASE_URL . ltrim($coverImage, '/'));
+        $encodePath = static function ($path) {
+            $path = str_replace('\\', '/', $path);
+            $segments = array_map('rawurlencode', array_filter(explode('/', $path), 'strlen'));
+            return implode('/', $segments);
+        };
+
+        $normalized = ltrim(str_replace('\\', '/', $coverImage), '/');
+        if (str_starts_with($normalized, 'assets/')) {
+            $localPath = PATH_ROOT . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+            if (is_file($localPath)) {
+                return $appendVersion(BASE_URL . $encodePath($normalized));
+            }
+            return '';
         }
-        return $appendVersion(BASE_ASSETS_UPLOADS . ltrim($coverImage, '/\\'));
+
+        $relative = ltrim($normalized, '/');
+        $localPath = PATH_ASSETS_UPLOADS . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+        if (is_file($localPath)) {
+            return $appendVersion(BASE_ASSETS_UPLOADS . $encodePath($relative));
+        }
+
+        return '';
     }
 }
 

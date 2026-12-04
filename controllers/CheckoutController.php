@@ -249,6 +249,16 @@ class CheckoutController extends BaseController
             $databaseError = 'Chưa thể tải thông tin thanh toán.';
         }
 
+        $subtotal = $this->subtotal($items);
+        $accountFill = json_encode([
+            'full_name' => (string) ($_SESSION['user']['name'] ?? ''),
+            'phone' => (string) ($_SESSION['user']['phone'] ?? ''),
+            'email' => (string) ($_SESSION['user']['email'] ?? ''),
+            'city' => '',
+            'district' => '',
+            'address' => '',
+        ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
         $checkoutToken = '';
         if (empty($orderComplete) && !empty($items)) {
             if (empty($_SESSION['checkout_token']) || !is_string($_SESSION['checkout_token'])) {
@@ -325,7 +335,7 @@ class CheckoutController extends BaseController
             $errors[] = 'Email không hợp lệ.';
         }
         $allowedMethods = ['cod', 'bank_transfer', 'vnpay', 'momo', 'card'];
-        if (!in_array($paymentMethod, $allowedMethods, true)) {
+        if (!in_array($paymentMethod, $allowedMethods, true) || !PaymentService::isAvailable($paymentMethod)) {
             $errors[] = 'Phương thức thanh toán không hợp lệ.';
         }
         if (!array_key_exists($shippingMethod, $this->shippingFees)) {

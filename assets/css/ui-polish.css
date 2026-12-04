@@ -1241,6 +1241,9 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
 .checkout-card .form-control, .checkout-card .form-select { border-radius: 10px; font-size: 13px; min-height: 46px; }
 .payment-option { border-radius: 12px; padding: 14px; }
 .payment-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, 0 6px 16px rgba(236, 91, 53, .08); }
+.payment-option.is-disabled { opacity: .55; cursor: not-allowed; }
+.payment-option.is-disabled input { cursor: not-allowed; }
+.payment-demo-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #fff1d6; border: 1px solid #f0d49a; color: #9a6108; font-size: 9px; font-weight: 800; letter-spacing: .04em; vertical-align: middle; }
 .checkout-product { border-bottom-color: var(--line); font-size: 11px; }
 .order-success { background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
 .order-success-status { align-items: center; background: #f4f3f1; border-radius: 999px; color: #6d6f75; display: inline-flex; font-size: 11px; font-weight: 800; gap: 6px; margin: 4px auto 0; padding: 7px 14px; }
@@ -1256,9 +1259,26 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
 .order-success-notice.is-pending { background: #fff6ec; border-color: #f4e0c8; color: #a86518; }
 .order-success-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
 .order-success .secure-note { margin: 16px auto 0; max-width: 460px; }
+.bank-transfer-card { background: #fbfaf9; border: 1px solid var(--line); border-radius: 16px; margin: 20px auto 0; max-width: 520px; padding: 20px; text-align: left; }
+.bank-transfer-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 14px; }
+.bank-transfer-head h2, .bank-transfer-head h3 { font-size: 15px; margin: 0; }
+.bank-transfer-badge { background: #fff1d6; border: 1px solid #f0d49a; border-radius: 999px; color: #9a6108; font-size: 9px; font-weight: 800; letter-spacing: .08em; padding: 4px 10px; }
+.bank-transfer-qr { background: #fff; border: 1px solid var(--line); border-radius: 14px; margin: 0 auto 16px; max-width: 240px; padding: 10px; }
+.bank-transfer-qr img { display: block; height: auto; width: 100%; }
+.bank-transfer-details { display: grid; gap: 8px; margin: 0; }
+.bank-transfer-details > div { align-items: baseline; display: flex; gap: 10px; justify-content: space-between; }
+.bank-transfer-details dt { color: #8d8f96; font-size: 10.5px; font-weight: 600; margin: 0; }
+.bank-transfer-details dd { font-size: 12px; font-weight: 700; margin: 0; text-align: right; }
+.bank-transfer-details code { background: #fff; border: 1px dashed #e2c9be; border-radius: 8px; color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .04em; padding: 3px 9px; }
+.bank-transfer-amount { color: var(--accent); }
+.bank-transfer-note { color: #8d8f96; font-size: 10px; line-height: 1.6; margin: 14px 0 0; }
+.account-bank-transfer { margin: 16px 0 0; max-width: none; }
 @media (max-width: 575px) {
     .order-success-meta { grid-template-columns: 1fr; }
     .order-success-meta > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .bank-transfer-card { padding: 16px; }
+    .bank-transfer-details > div { flex-direction: column; gap: 2px; }
+    .bank-transfer-details dd { text-align: left; }
 }
 
 /* Auth */
@@ -1651,4 +1671,14 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
 
     /* Vòng sáng trang trí không tạo thanh cuộn trên máy nhỏ */
     .auth-section { overflow: hidden; }
+}
+
+/* ---------- Image load fallback ---------- */
+.img-load-failed {
+    display: none !important;
+}
+
+.product-gallery img.img-load-failed,
+.review-media-list img.img-load-failed {
+    display: none !important;
 }

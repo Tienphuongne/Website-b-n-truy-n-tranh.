@@ -201,7 +201,7 @@
                                 <div><span>Người nhận</span><strong><?= e($selectedOrder['customer_name']) ?></strong></div>
                                 <div><span>Điện thoại</span><strong><?= e($selectedOrder['phone']) ?></strong></div>
                                 <div><span>Thanh toán</span><strong><?= e($paymentLabels[$selectedOrder['payment_method']] ?? $selectedOrder['payment_method']) ?></strong></div>
-                                <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '')): ?>
+                                <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '') || ($selectedOrder['payment_method'] ?? '') === 'bank_transfer'): ?>
                                     <div><span>Trạng thái thanh toán</span><strong class="<?= ($selectedOrder['payment_status'] ?? '') === 'paid' ? 'text-success' : 'text-danger' ?>"><?= ($selectedOrder['payment_status'] ?? '') === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' ?></strong></div>
                                 <?php endif; ?>
                                 <?php if (($selectedOrder['shipping_carrier'] ?? '') !== '' || ($selectedOrder['tracking_code'] ?? '') !== ''): ?>
@@ -210,6 +210,35 @@
                                 <?php endif; ?>
                                 <div class="is-wide"><span>Địa chỉ giao hàng</span><strong><?= e($addressLabel) ?></strong></div>
                             </div>
+
+                            <?php if (($selectedOrder['payment_method'] ?? '') === 'bank_transfer' && ($selectedOrder['payment_status'] ?? '') !== 'paid' && $orderStatus !== 'cancelled'): ?>
+                                <?php $bankInfo = PaymentService::bankTransferInfo($selectedOrder); ?>
+                                <div class="bank-transfer-card account-bank-transfer">
+                                    <div class="bank-transfer-head">
+                                        <h3>Quét mã để chuyển khoản</h3>
+                                        <?php if (!empty($bankInfo['is_demo'])): ?>
+                                            <span class="bank-transfer-badge">MÃ DEMO</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($bankInfo['qr_url'])): ?>
+                                        <div class="bank-transfer-qr">
+                                            <img src="<?= e($bankInfo['qr_url']) ?>" alt="Mã QR chuyển khoản cho đơn hàng #<?= (int) $selectedOrder['id'] ?>" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');">
+                                        </div>
+                                    <?php endif; ?>
+                                    <dl class="bank-transfer-details">
+                                        <div><dt>Ngân hàng</dt><dd><?= e($bankInfo['bank_name']) ?></dd></div>
+                                        <div><dt>Số tài khoản</dt><dd><strong><?= e($bankInfo['account']) ?></strong></dd></div>
+                                        <div><dt>Chủ tài khoản</dt><dd><?= e($bankInfo['account_name']) ?></dd></div>
+                                        <div><dt>Số tiền</dt><dd><strong class="bank-transfer-amount"><?= number_format((float) $bankInfo['amount'], 0, ',', '.') ?>₫</strong></dd></div>
+                                        <div><dt>Nội dung</dt><dd><code><?= e($bankInfo['content']) ?></code></dd></div>
+                                    </dl>
+                                    <?php if (!empty($bankInfo['is_demo'])): ?>
+                                        <p class="bank-transfer-note">Đây là mã QR demo để thử luồng thanh toán. Vui lòng không chuyển tiền thật vào tài khoản này.</p>
+                                    <?php else: ?>
+                                        <p class="bank-transfer-note">Vui lòng ghi đúng nội dung chuyển khoản để cửa hàng đối chiếu đơn hàng nhanh nhất.</p>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
 
                             <?php if ($orderDetails): ?>
                                 <div class="table-responsive account-order-items">
@@ -249,7 +278,7 @@
                                                     <?php foreach ($reviewRecord['media'] as $media): ?>
                                                         <?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?>
                                                         <?php if ($media['media_type'] === 'image'): ?>
-                                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá <?= e($detail['product_name']) ?>" loading="lazy"></a>
+                                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá <?= e($detail['product_name']) ?>" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');"></a>
                                                         <?php else: ?>
                                                             <video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
                                                         <?php endif; ?>
@@ -315,7 +344,7 @@
                                                     <?php foreach ($returnRequest['media'] as $media): ?>
                                                         <?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?>
                                                         <?php if ($media['media_type'] === 'image'): ?>
-                                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh minh chứng hoàn hàng" loading="lazy"></a>
+                                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh minh chứng hoàn hàng" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');"></a>
                                                         <?php else: ?>
                                                             <video class="return-evidence-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
                                                         <?php endif; ?>
@@ -373,7 +402,7 @@
                             <?php $bannerUrl = !empty($notification['link_url']) ? (string) $notification['link_url'] : ''; ?>
                             <?php if ($bannerUrl): ?><a class="account-banner" href="<?= e($bannerUrl) ?>"><?php else: ?><article class="account-banner"><?php endif; ?>
                                 <?php if (!empty($notification['image_path'])): ?>
-                                    <img src="<?= e(BASE_ASSETS_UPLOADS . ltrim((string) $notification['image_path'], '/\\')) ?>" alt="<?= e($notification['title']) ?>">
+                                    <img src="<?= e(BASE_ASSETS_UPLOADS . ltrim((string) $notification['image_path'], '/\\')) ?>" alt="<?= e($notification['title']) ?>" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');">
                                 <?php endif; ?>
                                 <div>
                                     <strong><?= e($notification['title']) ?></strong>

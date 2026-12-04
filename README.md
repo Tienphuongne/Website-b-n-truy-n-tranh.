@@ -83,6 +83,7 @@ Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF t
 ### Thanh toán online
 
 - Checkout hỗ trợ COD, chuyển khoản, VNPAY, MoMo và thẻ.
+- Đơn **chuyển khoản** hiển thị mã QR demo (VietQR) kèm số tài khoản, số tiền và nội dung `TT DH{id}` ngay sau khi đặt hàng và trong trang tài khoản. Cấu hình tài khoản thật bằng `BANK_TRANSFER_*`; dán `BANK_TRANSFER_QR_IMAGE` để dùng ảnh QR thật và đặt `BANK_TRANSFER_DEMO=0` để ẩn nhãn **MÃ DEMO**.
 - Khi có `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET`, phương thức VNPAY chuyển sang cổng Sandbox thật và xác thực chữ ký ở `payment/vnpay-return` + `payment/vnpay-ipn`.
 - Khi chưa cấu hình, VNPAY/MoMo/thẻ dùng cổng demo tại `payment/gateway`: bấm **Thanh toán thành công** để mô phỏng giao dịch, hoặc **Mô phỏng thất bại** để thử lại.
 - Đơn online sau khi thanh toán thành công chuyển sang **Chờ lấy hàng**, ghi nhận `payments.status = paid`, lưu mã giao dịch và gửi email xác nhận thanh toán.

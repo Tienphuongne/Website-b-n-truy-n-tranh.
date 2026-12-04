@@ -165,8 +165,9 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
             <div class="promo-ring" aria-hidden="true"></div>
             <?php if ($promoProduct): ?>
                 <a class="promo-cover" href="<?= e(product_url($promoProduct)) ?>" aria-label="Xem ưu đãi <?= e($promoProduct['name']) ?>">
-                    <?php if (!empty($promoProduct['cover_image'])): ?>
-                        <img src="<?= e(product_image_url($promoProduct['cover_image'])) ?>" alt="Bìa truyện <?= e($promoProduct['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
+                    <?php $promoCoverUrl = product_image_url($promoProduct['cover_image'] ?? ''); ?>
+                    <?php if ($promoCoverUrl !== ''): ?>
+                        <img src="<?= e($promoCoverUrl) ?>" alt="Bìa truyện <?= e($promoProduct['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                     <?php else: ?>
                         <span class="cover-placeholder"><span>✦</span><small>TRUYENTHUVI</small></span>
                     <?php endif; ?>
@@ -245,8 +246,9 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
                 <a class="loved-card" href="<?= e($lovedUrl) ?>">
                     <span class="loved-rank"><?= str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT) ?></span>
                     <span class="loved-cover">
-                        <?php if (!empty($product['cover_image'])): ?>
-                            <img src="<?= e(product_image_url($product['cover_image'])) ?>" alt="Bìa truyện <?= e($product['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
+                        <?php $lovedCoverUrl = product_image_url($product['cover_image'] ?? ''); ?>
+                        <?php if ($lovedCoverUrl !== ''): ?>
+                            <img src="<?= e($lovedCoverUrl) ?>" alt="Bìa truyện <?= e($product['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                         <?php else: ?>
                             <span class="cover-placeholder"><span>✦</span><small>TRUYENTHUVI</small></span>
                         <?php endif; ?>

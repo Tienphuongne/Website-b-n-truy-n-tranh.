@@ -44,6 +44,7 @@ $routes = [
     'contact' => [PageController::class, 'contact'],
     'chatbot/message' => [ChatbotController::class, 'message'],
     'chatbot/escalate' => [ChatbotController::class, 'escalate'],
+    'admin/orders/confirm-payment' => [AdminController::class, 'confirmPayment'],
     'admin/returns/review' => [AdminController::class, 'reviewReturnRequest'],
     'admin/cancellations/review' => [AdminController::class, 'reviewCancellationRequest'],
     'admin/mail-log' => [AdminController::class, 'mailLog'],

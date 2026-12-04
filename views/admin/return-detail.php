@@ -39,7 +39,7 @@ $reasonLabels = [
             <?php foreach ($detail['media'] as $media): ?>
                 <?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?>
                 <?php if ($media['media_type'] === 'image'): ?>
-                    <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img src="<?= e($mediaUrl) ?>" alt="Ảnh minh chứng yêu cầu trả hàng"></a>
+                    <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img src="<?= e($mediaUrl) ?>" alt="Ảnh minh chứng yêu cầu trả hàng" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');"></a>
                 <?php else: ?>
                     <video controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
                 <?php endif; ?>

@@ -15,13 +15,22 @@
 
             <?php if ($orderCompletePayment): ?>
                 <?php
+                $isBankTransfer = ($orderCompletePayment['payment_method'] ?? '') === 'bank_transfer';
+                $needsPayment = $isOnlinePayment || $isBankTransfer;
                 $paymentLabel = $isCancelled
                     ? 'Đơn đã hủy'
-                    : ($isPaid ? 'Đã thanh toán' : ($isOnlinePayment ? 'Chưa thanh toán' : 'Thanh toán khi nhận hàng'));
-                $paymentClass = $isCancelled ? 'is-cancelled' : ($isPaid || !$isOnlinePayment ? 'is-paid' : 'is-pending');
+                    : ($isPaid
+                        ? 'Đã thanh toán'
+                        : ($isBankTransfer
+                            ? 'Chờ chuyển khoản'
+                            : ($isOnlinePayment ? 'Chưa thanh toán' : 'Thanh toán khi nhận hàng')));
+                $paymentClass = $isCancelled ? 'is-cancelled' : (($isPaid || !$needsPayment) ? 'is-paid' : 'is-pending');
+                $bankInfo = ($isBankTransfer && !$isPaid && !$isCancelled)
+                    ? PaymentService::bankTransferInfo($orderCompletePayment)
+                    : null;
                 ?>
                 <div class="order-success-status <?= $paymentClass ?>">
-                    <span aria-hidden="true"><?= $isCancelled ? '✕' : ($isPaid || !$isOnlinePayment ? '✓' : '◷') ?></span>
+                    <span aria-hidden="true"><?= $isCancelled ? '✕' : (($isPaid || !$needsPayment) ? '✓' : '◷') ?></span>
                     <?= e($paymentLabel) ?>
                 </div>
                 <div class="order-success-meta">
@@ -29,7 +38,35 @@
                     <div><small>Tổng thanh toán</small><strong><?= number_format((float) $orderCompletePayment['total_amount'], 0, ',', '.') ?>₫</strong></div>
                     <div><small>Ngày đặt</small><strong><?= e(date('d/m/Y H:i', strtotime((string) $orderCompletePayment['created_at']))) ?></strong></div>
                 </div>
-                <?php if ($isOnlinePayment && !$isPaid && !$isCancelled): ?>
+
+                <?php if ($bankInfo): ?>
+                    <div class="bank-transfer-card">
+                        <div class="bank-transfer-head">
+                            <h2>Quét mã để chuyển khoản</h2>
+                            <?php if (!empty($bankInfo['is_demo'])): ?>
+                                <span class="bank-transfer-badge">MÃ DEMO</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!empty($bankInfo['qr_url'])): ?>
+                            <div class="bank-transfer-qr">
+                                <img src="<?= e($bankInfo['qr_url']) ?>" alt="Mã QR chuyển khoản cho đơn hàng #<?= (int) $orderComplete ?>" loading="lazy">
+                            </div>
+                        <?php endif; ?>
+                        <dl class="bank-transfer-details">
+                            <div><dt>Ngân hàng</dt><dd><?= e($bankInfo['bank_name']) ?></dd></div>
+                            <div><dt>Số tài khoản</dt><dd><strong><?= e($bankInfo['account']) ?></strong></dd></div>
+                            <div><dt>Chủ tài khoản</dt><dd><?= e($bankInfo['account_name']) ?></dd></div>
+                            <div><dt>Số tiền</dt><dd><strong class="bank-transfer-amount"><?= number_format((float) $bankInfo['amount'], 0, ',', '.') ?>₫</strong></dd></div>
+                            <div><dt>Nội dung</dt><dd><code><?= e($bankInfo['content']) ?></code></dd></div>
+                        </dl>
+                        <?php if (!empty($bankInfo['is_demo'])): ?>
+                            <p class="bank-transfer-note">Đây là mã QR demo để thử luồng thanh toán. Vui lòng không chuyển tiền thật vào tài khoản này.</p>
+                        <?php else: ?>
+                            <p class="bank-transfer-note">Vui lòng ghi đúng nội dung chuyển khoản để cửa hàng đối chiếu đơn hàng nhanh nhất.</p>
+                        <?php endif; ?>
+                        <p class="order-success-notice is-pending">Sau khi chuyển khoản, cửa hàng sẽ kiểm tra và xác nhận thanh toán cho bạn.</p>
+                    </div>
+                <?php elseif ($isOnlinePayment && !$isPaid && !$isCancelled): ?>
                     <p class="order-success-notice is-pending">Sau khi thanh toán thành công, cửa hàng sẽ nhận được thông báo tự động.</p>
                     <a class="btn btn-primary" href="<?= e(url('payment/start?order=' . (int) $orderComplete . '&token=' . rawurlencode($confirmationToken))) ?>">Thanh toán ngay</a>
                 <?php elseif ($isPaid && !$isCancelled): ?>
@@ -38,29 +75,25 @@
             <?php endif; ?>
 
             <div class="order-success-actions">
-                <a class="btn btn-outline-primary" href="<?= e(url('products')) ?>">Tiếp tục khám phá</a>
-                <?php if (!empty($_SESSION['user'])): ?>
-                    <a class="btn btn-outline-primary" href="<?= e(url('account?tab=orders')) ?>">Xem đơn hàng</a>
+                <a class="btn btn-primary" href="<?= e(url('products')) ?>">Tiếp tục mua sắm</a>
+                <?php if (!empty($_SESSION['user']['id'])): ?>
+                    <a class="btn btn-outline-primary" href="<?= e(url('account?tab=orders&order=' . (int) $orderComplete)) ?>">Xem đơn hàng</a>
+                <?php else: ?>
+                    <a class="btn btn-outline-primary" href="<?= e(url('about#order-support')) ?>">Tra cứu đơn hàng</a>
                 <?php endif; ?>
             </div>
-            <p class="secure-note">Thông tin đơn hàng chỉ hiển thị trong phiên đặt hàng hiện tại hoặc tài khoản sở hữu. Không chia sẻ liên kết xác nhận cho người khác.</p>
         </div>
+
     <?php elseif (!empty($items)): ?>
-        <?php $subtotal = 0; foreach ($items as $item) { $subtotal += (float) $item['sale_price'] * (int) $item['quantity']; } ?>
-        <div class="page-heading"><div><span class="eyebrow">SẮP HOÀN TẤT</span><h1>Thanh toán</h1></div></div>
-        <form action="<?= e(url('checkout')) ?>" method="post" class="checkout-layout" data-checkout-form>
+        <?php $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT; ?>
+        <div class="page-heading">
+            <div><span class="eyebrow">THANH TOÁN</span><h1>Hoàn tất đơn hàng</h1><p>Điền thông tin nhận hàng để chúng tôi chuẩn bị truyện cho bạn.</p></div>
+        </div>
+        <form method="post" class="checkout-layout" data-payment-ready="<?= $databaseError ? '0' : '1' ?>" data-submit-message="Đang xử lý đơn hàng... Vui lòng không đóng hoặc tải lại trang.">
             <?= csrf_field() ?>
-            <input type="hidden" name="checkout_token" value="<?= e($checkoutToken ?? '') ?>">
+            <input type="hidden" name="checkout_token" value="<?= e($checkoutToken) ?>">
             <section class="checkout-card">
                 <h2>Thông tin nhận hàng</h2>
-                <?php
-                $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP;
-                $accountFill = json_encode([
-                    'full_name' => $_SESSION['user']['name'] ?? '',
-                    'phone' => $_SESSION['user']['phone'] ?? '',
-                    'email' => $_SESSION['user']['email'] ?? '',
-                ], $jsonFlags);
-                ?>
                 <div class="quick-address">
                     <span class="quick-address-label">Chọn nhanh:</span>
                     <div class="quick-address-list" data-quick-address-list>
@@ -79,7 +112,7 @@
                             ], $jsonFlags);
                             ?>
                             <button type="button" class="quick-address-chip" data-fill="<?= e($addressFill) ?>">
-                                📍 <?= e($address['district'] . ' · ' . $address['city']) ?>
+                                📍 <?= e($address['district'] . ' - ' . $address['city']) ?>
                             </button>
                         <?php endforeach; ?>
                     </div>
@@ -90,82 +123,59 @@
                     <div class="col-12"><label class="form-label" for="full-name">Họ và tên *</label><input class="form-control" id="full-name" name="full_name" required autocomplete="name" value="<?= e($customer['full_name']) ?>"></div>
                     <div class="col-md-6"><label class="form-label" for="phone">Số điện thoại *</label><input class="form-control" id="phone" name="phone" required autocomplete="tel" inputmode="tel" value="<?= e($customer['phone']) ?>"><span class="field-error" data-phone-error hidden>Vui lòng nhập số điện thoại hợp lệ (10 số, bắt đầu bằng 0).</span></div>
                     <div class="col-md-6"><label class="form-label" for="email">Email</label><input class="form-control" id="email" name="email" type="email" autocomplete="email" value="<?= e($customer['email']) ?>"></div>
-                    <div class="col-md-6"><label class="form-label" for="city">Tỉnh / thành phố *</label><div class="address-select-wrap"><span class="address-select-icon" aria-hidden="true">⌖</span><select class="form-select address-select" id="city" name="city" required autocomplete="address-level1"><option value="">-- Chọn tỉnh / thành phố --</option></select></div></div>
-                    <div class="col-md-6"><label class="form-label" for="district">Quận / huyện *</label><div class="address-select-wrap"><span class="address-select-icon" aria-hidden="true">◉</span><select class="form-select address-select" id="district" name="district" required autocomplete="address-level2"><option value="">-- Chọn quận / huyện --</option></select></div></div>
-                    <div class="col-12"><label class="form-label" for="address">Địa chỉ nhận hàng *</label><input class="form-control" id="address" name="address" required autocomplete="street-address" placeholder="Số nhà, tên đường…" value="<?= e($customer['address']) ?>"><small class="field-hint" data-address-hint>Chọn tỉnh / quận để thấy gợi ý địa chỉ.</small></div>
+                    <div class="col-md-6"><label class="form-label" for="city">Tỉnh / thành phố *</label><div class="address-select-wrap"><span class="address-select-icon" aria-hidden="true">📍</span><select class="form-select address-select" id="city" name="city" required autocomplete="address-level1"><option value="">-- Chọn tỉnh / thành phố --</option></select></div></div>
+                    <div class="col-md-6"><label class="form-label" for="district">Quận / huyện *</label><div class="address-select-wrap"><span class="address-select-icon" aria-hidden="true">📍</span><select class="form-select address-select" id="district" name="district" required autocomplete="address-level2"><option value="">-- Chọn quận / huyện --</option></select></div></div>
+                    <div class="col-12"><label class="form-label" for="address">Địa chỉ nhận hàng *</label><input class="form-control" id="address" name="address" required autocomplete="street-address" placeholder="Số nhà, tên đường..." value="<?= e($customer['address']) ?>"><small class="field-hint" data-address-hint>Chọn tỉnh / quận để thấy gợi ý địa chỉ.</small></div>
                     <div class="col-12"><label class="form-label" for="note">Ghi chú đơn hàng</label><textarea class="form-control" id="note" name="note" rows="3"><?= e($customer['note']) ?></textarea></div>
                 </div>
 
                 <h2 class="checkout-subheading">Phương thức thanh toán</h2>
                 <div class="payment-methods">
-                    <label class="payment-option">
-                        <input type="radio" name="payment_method" value="cod" checked>
-                        <span class="payment-option-content">
-                            <span class="payment-icon">🏠</span>
-                            <span>
-                                <strong>Thanh toán khi nhận hàng (COD)</strong>
-                                <small>Thanh toán trực tiếp khi nhận được truyện.</small>
+                    <?php
+                    $paymentMethods = [
+                        ['value' => 'cod', 'icon' => '💵', 'icon_class' => '', 'name' => 'Thanh toán khi nhận hàng (COD)', 'desc' => 'Thanh toán trực tiếp khi nhận được truyện.'],
+                        ['value' => 'bank_transfer', 'icon' => '🏦', 'icon_class' => '', 'name' => 'Chuyển khoản ngân hàng qua mã QR', 'desc' => 'Mã QR và thông tin chuyển khoản hiển thị ngay sau khi đặt hàng.'],
+                        ['value' => 'vnpay', 'icon' => 'VNPAY', 'icon_class' => 'payment-icon-vnpay', 'name' => 'VNPAY', 'desc' => PaymentService::vnpayConfigured() ? 'Thanh toán nhanh qua cổng VNPAY.' : 'Cổng VNPAY (demo khi chưa cấu hình).'],
+                        ['value' => 'momo', 'icon' => 'MoMo', 'icon_class' => 'payment-icon-momo', 'name' => 'MoMo', 'desc' => 'Thanh toán qua ví MoMo (demo).'],
+                        ['value' => 'card', 'icon' => '💳', 'icon_class' => '', 'name' => 'Thẻ Visa / Master / JCB / Napas', 'desc' => 'Thanh toán bằng thẻ nội địa hoặc quốc tế (demo).'],
+                    ];
+                    $postedPayment = strtolower(trim((string) ($_POST['payment_method'] ?? 'cod')));
+                    $selectedPayment = in_array($postedPayment, array_column($paymentMethods, 'value'), true) ? $postedPayment : 'cod';
+                    ?>
+                    <?php foreach ($paymentMethods as $pm): ?>
+                        <?php
+                        $available = PaymentService::isAvailable($pm['value']);
+                        $demo = PaymentService::isDemoMethod($pm['value']);
+                        ?>
+                        <label class="payment-option <?= $available ? '' : 'is-disabled' ?>">
+                            <input type="radio" name="payment_method" value="<?= e($pm['value']) ?>" <?= $pm['value'] === $selectedPayment ? 'checked' : '' ?> <?= $available ? '' : 'disabled' ?>>
+                            <span class="payment-option-content">
+                                <span class="payment-icon <?= e($pm['icon_class']) ?>"><?= e($pm['icon']) ?></span>
+                                <span>
+                                    <strong>
+                                        <?= e($pm['name']) ?>
+                                        <?php if ($demo): ?><small class="payment-demo-tag">Demo</small><?php endif; ?>
+                                        <?php if (!$available): ?><small class="payment-demo-tag">Chưa cấu hình</small><?php endif; ?>
+                                    </strong>
+                                    <small><?= e($pm['desc']) ?><?php if (!$available): ?> Hiện chưa khả dụng.<?php endif; ?></small>
+                                </span>
                             </span>
-                        </span>
-                    </label>
-
-                    <label class="payment-option">
-                        <input type="radio" name="payment_method" value="bank_transfer">
-                        <span class="payment-option-content">
-                            <span class="payment-icon">🏦</span>
-                            <span>
-                                <strong>Chuyển khoản ngân hàng qua mã QR</strong>
-                                <small>Thông tin chuyển khoản / QR sẽ được gửi sau khi xác nhận đơn.</small>
-                            </span>
-                        </span>
-                    </label>
-
-                    <label class="payment-option">
-                        <input type="radio" name="payment_method" value="vnpay">
-                        <span class="payment-option-content">
-                            <span class="payment-icon payment-icon-vnpay">VNPAY</span>
-                            <span>
-                                <strong>VNPAY</strong>
-                                <small>Thanh toán nhanh qua cổng VNPAY (ATM / Internet Banking / QR).</small>
-                            </span>
-                        </span>
-                    </label>
-
-                    <label class="payment-option">
-                        <input type="radio" name="payment_method" value="momo">
-                        <span class="payment-option-content">
-                            <span class="payment-icon payment-icon-momo">MoMo</span>
-                            <span>
-                                <strong>MoMo</strong>
-                                <small>Thanh toán qua ví MoMo.</small>
-                            </span>
-                        </span>
-                    </label>
-
-                    <label class="payment-option">
-                        <input type="radio" name="payment_method" value="card">
-                        <span class="payment-option-content">
-                            <span class="payment-icon">💳</span>
-                            <span>
-                                <strong>Qua thẻ Visa / Master / JCB / Napas</strong>
-                                <small>Thanh toán bằng thẻ nội địa hoặc quốc tế.</small>
-                            </span>
-                        </span>
-                    </label>
+                        </label>
+                    <?php endforeach; ?>
                 </div>
             </section>
 
             <aside class="summary-card checkout-summary">
                 <h2>Đơn hàng của bạn</h2>
                 <?php foreach ($items as $item): ?>
-                    <div class="checkout-product"><span><?= e($item['name']) ?> <small>× <?= (int) $item['quantity'] ?></small></span><strong><?= number_format((float) $item['sale_price'] * (int) $item['quantity'], 0, ',', '.') ?>₫</strong></div>
+                    <div class="checkout-product"><span><?= e($item['name']) ?> <small>x <?= (int) $item['quantity'] ?></small></span><strong><?= number_format((float) $item['sale_price'] * (int) $item['quantity'], 0, ',', '.') ?>₫</strong></div>
                 <?php endforeach; ?>
                 <div class="coupon-entry">
                     <div class="coupon-entry-head">
                         <label class="form-label" for="coupon">Mã giảm giá</label>
                         <?php if ($userId > 0): ?>
                             <span class="voucher-count" title="Voucher còn dùng được, đã trừ các voucher bạn đã dùng">
-                                <span aria-hidden="true">✦</span><strong><?= (int) $voucherSummary['available'] ?></strong> voucher khả dụng
+                                <span aria-hidden="true">🎫</span><strong><?= (int) ($voucherSummary['available'] ?? 0) ?></strong> voucher khả dụng
                             </span>
                         <?php else: ?>
                             <span class="voucher-count voucher-count-muted">Đăng nhập để xem voucher</span>
@@ -175,7 +185,7 @@
                     <small class="coupon-error" id="coupon-error" data-coupon-error role="alert" hidden></small>
                     <small class="coupon-applied" data-coupon-applied <?= $coupon ? '' : 'hidden' ?>><?= $coupon ? 'Đã áp dụng ' . e($coupon['code']) : '' ?></small>
                     <?php if ($userId > 0): ?>
-                        <small class="voucher-meta">Đang có <?= (int) $voucherSummary['total'] ?> voucher hoạt động · Bạn đã dùng <?= (int) $voucherSummary['used'] ?></small>
+                        <small class="voucher-meta">Đang có <?= (int) ($voucherSummary['total'] ?? 0) ?> voucher hoạt động · Bạn đã dùng <?= (int) ($voucherSummary['used'] ?? 0) ?></small>
                         <?php if (!empty($voucherSummary['codes'])): ?>
                             <div class="voucher-code-list">
                                 <?php foreach ($voucherSummary['codes'] as $voucherCode): ?>
@@ -265,7 +275,7 @@
                     }
                     fields.address.placeholder = 'Số nhà, tên đường, ' + parts.join(', ');
                     if (addressHint) {
-                        addressHint.textContent = 'Gợi ý: chỉ gõ số nhà, tên đường — quận/tỉnh đã được chọn sẵn.';
+                        addressHint.textContent = 'Gợi ý: chỉ cần ghi số nhà, tên đường - quận/tỉnh đã được chọn sẵn.';
                     }
                 }
 
@@ -393,7 +403,7 @@
                         chip.type = 'button';
                         chip.className = 'quick-address-chip';
                         chip.setAttribute('data-fill', JSON.stringify(item));
-                        chip.textContent = '💾 ' + ([item.full_name, item.district, item.city].filter(Boolean).join(' · ') || 'Địa chỉ đã lưu');
+                        chip.textContent = '📍 ' + ([item.full_name, item.district, item.city].filter(Boolean).join(' - ') || 'Địa chỉ đã lưu');
                         wrapper.appendChild(chip);
 
                         var remove = document.createElement('button');
@@ -401,7 +411,7 @@
                         remove.className = 'quick-address-remove';
                         remove.setAttribute('data-remove-address', String(index));
                         remove.setAttribute('aria-label', 'Xóa địa chỉ đã lưu');
-                        remove.textContent = '×';
+                        remove.textContent = 'x';
                         wrapper.appendChild(remove);
 
                         chipList.appendChild(wrapper);
@@ -431,7 +441,7 @@
                             return;
                         }
                         renderLocalChips();
-                        showMessage('Đã lưu địa chỉ. Bấm chip 💾 để điền lại lần sau.');
+                        showMessage('Đã lưu địa chỉ. Bấm chip để điền lại lần sau.');
                     });
                 }
 

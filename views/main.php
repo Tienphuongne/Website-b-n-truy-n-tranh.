@@ -72,11 +72,28 @@ $addressJsVersion = is_file(PATH_ROOT . 'assets/js/vietnam-addresses.js') ? (str
             }
             img.dataset.fallbackApplied = '1';
             var placeholder = document.createElement('span');
-            placeholder.className = 'cover-placeholder';
+            var inDetail = img.closest('.detail-cover');
+            var inCart = img.closest('.cart-thumb');
+            placeholder.className = 'cover-placeholder' + (inDetail ? ' detail-placeholder' : '');
             placeholder.setAttribute('aria-hidden', 'true');
-            placeholder.innerHTML = '<span>✦</span><small>TRUYENTHUVI</small>';
+            placeholder.innerHTML = inCart ? '<span>✦</span>' : '<span>✦</span><small>TRUYENTHUVI</small>';
             img.replaceWith(placeholder);
         }
+
+        document.addEventListener('error', function (event) {
+            var img = event.target;
+            if (!img || img.tagName !== 'IMG' || img.dataset.fallbackApplied) {
+                return;
+            }
+            if (img.closest('.product-cover, .detail-cover, .cart-thumb, .promo-cover, .loved-cover, .story-art')) {
+                showCoverFallback(img);
+                return;
+            }
+            img.dataset.fallbackApplied = '1';
+            img.classList.add('img-load-failed');
+            img.style.display = 'none';
+            img.alt = '';
+        }, true);
     </script>
     <meta name="description" content="<?= e($ogDescription) ?>">
     <link rel="canonical" href="<?= e($canonical) ?>">

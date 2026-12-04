@@ -304,10 +304,14 @@ class AdminModel extends BaseModel
     {
         (new OrderModel())->ensureTrackingColumns();
         $order = $this->execute(
-            'SELECT o.*, c.code AS coupon_code
+            "SELECT o.*, c.code AS coupon_code,
+                    p.status AS payment_status, p.transaction_reference, p.paid_at
              FROM orders o
              LEFT JOIN coupons c ON c.id = o.coupon_id
-             WHERE o.id = :id LIMIT 1',
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
             ['id' => (int) $orderId]
         )->fetch();
 

@@ -16,6 +16,17 @@ $paymentLabels = [
     'momo' => 'MoMo',
     'card' => 'Thẻ Visa / Master / JCB / Napas',
 ];
+$paymentStatus = (string) ($order['payment_status'] ?? 'pending');
+$paymentStatusLabels = [
+    'pending' => 'Chưa thanh toán',
+    'paid' => 'Đã thanh toán',
+    'failed' => 'Thanh toán thất bại',
+    'refunded' => 'Đã hoàn tiền',
+];
+$paymentMethod = (string) ($order['payment_method'] ?? '');
+$canConfirmPayment = in_array($paymentMethod, ['bank_transfer', 'cod'], true)
+    && $paymentStatus !== 'paid'
+    && ($order['status'] ?? '') !== 'cancelled';
 $subtotal = 0;
 foreach ($items as $item) {
     $subtotal += (float) $item['unit_price'] * (int) $item['quantity'];
@@ -29,21 +40,40 @@ foreach ($items as $item) {
             <h3>Thông tin khách hàng</h3>
             <p><span>Họ tên</span><strong><?= e($order['customer_name']) ?></strong></p>
             <p><span>Điện thoại</span><strong><?= e($order['phone']) ?></strong></p>
-            <p><span>Email</span><strong><?= e($order['email'] ?: '—') ?></strong></p>
+            <p><span>Email</span><strong><?= e($order['email'] ?: '-') ?></strong></p>
             <p><span>Địa chỉ</span><strong><?= e($order['address']) ?>, <?= e($order['district']) ?>, <?= e($order['city']) ?></strong></p>
-            <p><span>Ghi chú</span><strong><?= e($order['note'] ?: '—') ?></strong></p>
+            <p><span>Ghi chú</span><strong><?= e($order['note'] ?: '-') ?></strong></p>
         </div>
         <div class="admin-order-box">
             <h3>Thông tin đơn hàng</h3>
             <p><span>Trạng thái</span><strong><?= e($statusLabels[$order['status']] ?? $order['status']) ?></strong></p>
-            <p><span>Thanh toán</span><strong><?= e($paymentLabels[$order['payment_method']] ?? $order['payment_method']) ?></strong></p>
-            <p><span>Đơn vị vận chuyển</span><strong><?= e(($order['shipping_carrier'] ?? '') !== '' ? $order['shipping_carrier'] : '—') ?></strong></p>
-            <p><span>Mã vận đơn</span><strong><?= e(($order['tracking_code'] ?? '') !== '' ? $order['tracking_code'] : '—') ?></strong></p>
-            <p><span>Mã giảm giá</span><strong><?= e($order['coupon_code'] ?: '—') ?></strong></p>
+            <p><span>Thanh toán</span><strong><?= e($paymentLabels[$paymentMethod] ?? $paymentMethod) ?></strong></p>
+            <p><span>TT thanh toán</span><strong><?= e($paymentStatusLabels[$paymentStatus] ?? $paymentStatus) ?></strong></p>
+            <p><span>Mã giao dịch</span><strong><?= e(($order['transaction_reference'] ?? '') !== '' ? $order['transaction_reference'] : '-') ?></strong></p>
+            <p><span>Đơn vị vận chuyển</span><strong><?= e(($order['shipping_carrier'] ?? '') !== '' ? $order['shipping_carrier'] : '-') ?></strong></p>
+            <p><span>Mã vận đơn</span><strong><?= e(($order['tracking_code'] ?? '') !== '' ? $order['tracking_code'] : '-') ?></strong></p>
+            <p><span>Mã giảm giá</span><strong><?= e($order['coupon_code'] ?: '-') ?></strong></p>
             <p><span>Tài khoản</span><strong><?= $order['user_id'] ? '#' . (int) $order['user_id'] : 'Khách vãng lai' ?></strong></p>
-            <p><span>Cập nhật</span><strong><?= e($order['updated_at'] ?: '—') ?></strong></p>
+            <p><span>Cập nhật</span><strong><?= e($order['updated_at'] ?: '-') ?></strong></p>
         </div>
     </div>
+
+    <?php if ($canConfirmPayment): ?>
+        <div class="admin-order-box" style="margin-bottom:16px;">
+            <h3>Xác nhận thanh toán</h3>
+            <p style="margin:0 0 12px;color:#666;">Đơn này đang <strong><?= e($paymentStatusLabels[$paymentStatus] ?? $paymentStatus) ?></strong>. Khi đã nhận được tiền (chuyển khoản/COD), bấm xác nhận để cập nhật trạng thái thanh toán.</p>
+            <form method="post" action="<?= e(url('admin/orders/confirm-payment')) ?>" data-confirm="Xác nhận đã nhận thanh toán cho đơn hàng #<?= (int) $order['id'] ?>?">
+                <?= csrf_field() ?>
+                <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
+                <button class="btn btn-primary" type="submit">Xác nhận đã nhận chuyển khoản/thanh toán</button>
+            </form>
+        </div>
+    <?php elseif ($paymentStatus === 'paid'): ?>
+        <div class="admin-order-box" style="margin-bottom:16px;">
+            <h3>Thanh toán</h3>
+            <p style="margin:0;color:#1f8f5f;"><strong>Đã nhận thanh toán.</strong> <?= !empty($order['paid_at']) ? 'Lúc: ' . e($order['paid_at']) : '' ?></p>
+        </div>
+    <?php endif; ?>
 
     <div class="table-responsive admin-order-items">
         <table class="table align-middle">

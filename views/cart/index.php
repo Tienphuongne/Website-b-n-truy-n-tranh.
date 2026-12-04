@@ -7,7 +7,8 @@
                 <?php foreach ($items as $item): ?>
                     <article class="cart-item">
                         <a class="cart-thumb" href="<?= e(product_url($item)) ?>">
-                            <?php if (!empty($item['cover_image'])): ?><img src="<?= e(product_image_url($item['cover_image'])) ?>" alt="<?= e($item['name']) ?>">
+                            <?php $cartCoverUrl = product_image_url($item['cover_image'] ?? ''); ?>
+                            <?php if ($cartCoverUrl !== ''): ?><img src="<?= e($cartCoverUrl) ?>" alt="<?= e($item['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                             <?php else: ?><span class="cover-placeholder"><span>✦</span></span><?php endif; ?>
                         </a>
                         <div class="cart-item-info">

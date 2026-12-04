@@ -202,6 +202,62 @@ class AdminController extends BaseController
         require PATH_VIEW . 'admin.php';
     }
 
+    public function confirmPayment()
+    {
+        $this->requireAdmin();
+        $this->requirePost();
+
+        $orderId = filter_input(INPUT_POST, 'order_id', FILTER_VALIDATE_INT);
+        if (!$orderId) {
+            flash('danger', 'Khong tim thay don hang can xac nhan thanh toan.');
+            redirect('admin/orders');
+        }
+
+        try {
+            $order = (new OrderModel())->getForPayment((int) $orderId);
+            if (!$order) {
+                flash('danger', 'Khong tim thay don hang.');
+                redirect('admin/orders');
+            }
+            if (($order['status'] ?? '') === 'cancelled') {
+                flash('warning', 'Don hang da huy, khong the xac nhan thanh toan.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+            if (($order['payment_status'] ?? '') === 'paid') {
+                flash('success', 'Don hang nay da duoc ghi nhan thanh toan.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+
+            $method = (string) ($order['payment_method'] ?? '');
+            if (!in_array($method, ['bank_transfer', 'cod'], true)) {
+                flash('warning', 'Chi xac nhan thu cong cho don chuyen khoan/COD.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+
+            $reference = 'BANK-' . date('YmdHis') . '-' . (int) $orderId;
+            $newlyPaid = (new OrderModel())->markPaymentResult((int) $orderId, true, $reference);
+            if ($newlyPaid) {
+                try {
+                    MailService::paymentSuccess((int) $orderId, $reference);
+                    MailService::paymentReceived((int) $orderId, $reference);
+                } catch (Throwable $mailException) {
+                    error_log($mailException->getMessage());
+                }
+            }
+
+            flash('success', 'Da xac nhan nhan thanh toan cho don hang #' . (int) $orderId . '.');
+        } catch (DomainException | PDOException | RuntimeException $exception) {
+            flash(
+                'danger',
+                $exception instanceof DomainException
+                    ? $exception->getMessage()
+                    : $this->reportDatabaseFailure($exception)
+            );
+        }
+
+        redirect('admin/orders/detail?id=' . (int) $orderId);
+    }
+
     public function mailLog()
     {
         $this->requireAdmin();
