@@ -94,13 +94,22 @@ class AdminModel extends BaseModel
             'title' => 'Đánh giá',
             'query' => "SELECT r.id, p.name AS product_name, u.full_name AS reviewer_name,
                                r.rating, LEFT(COALESCE(r.content, ''), 240) AS review_content,
+                               CASE WHEN EXISTS (
+                                   SELECT 1
+                                   FROM orders o
+                                   INNER JOIN order_details od ON od.order_id = o.id
+                                   WHERE od.product_id = r.product_id
+                                     AND o.status = 'completed'
+                                     AND (o.user_id = r.user_id
+                                          OR (o.user_id IS NULL AND LOWER(o.email) = LOWER(u.email)))
+                               ) THEN 'Đã mua' ELSE 'Chưa hoàn tất đơn' END AS purchase_status,
                                r.status, r.created_at
                         FROM reviews r
                         INNER JOIN products p ON p.id = r.product_id
                         INNER JOIN users u ON u.id = r.user_id
                         ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100",
             'table' => 'reviews', 'create' => false, 'edit' => true, 'delete' => true,
-            'fields' => [['name' => 'status', 'label' => 'Trạng thái đánh giá', 'type' => 'select', 'options' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối']]],
+            'fields' => [['name' => 'status', 'label' => 'Trạng thái đánh giá', 'type' => 'select', 'options' => ['approved' => 'Duyệt', 'rejected' => 'Không duyệt']]],
         ],
         'notifications' => [
             'title' => 'Thông báo & banner',
@@ -438,6 +447,29 @@ class AdminModel extends BaseModel
         $definition = $this->getDefinition($key);
         if (!$definition || ($id ? empty($definition['edit']) : empty($definition['create']))) {
             throw new DomainException('Thao tác này không được hỗ trợ.');
+        }
+        if (
+            $key === 'reviews'
+            && $id
+            && is_scalar($input['status'] ?? null)
+            && (string) $input['status'] === 'approved'
+        ) {
+            $hasCompletedPurchase = $this->execute(
+                "SELECT 1
+                 FROM reviews r
+                 INNER JOIN users u ON u.id = r.user_id
+                 INNER JOIN order_details od ON od.product_id = r.product_id
+                 INNER JOIN orders o ON o.id = od.order_id
+                 WHERE r.id = :review_id
+                   AND o.status = 'completed'
+                   AND (o.user_id = r.user_id
+                        OR (o.user_id IS NULL AND LOWER(o.email) = LOWER(u.email)))
+                 LIMIT 1",
+                ['review_id' => (int) $id]
+            )->fetchColumn();
+            if (!$hasCompletedPurchase) {
+                throw new DomainException('Chỉ duyệt đánh giá của khách hàng có đơn hàng hoàn tất với truyện này.');
+            }
         }
         if ($key === 'coupons' && $id) {
             $this->syncExpiredCoupons();

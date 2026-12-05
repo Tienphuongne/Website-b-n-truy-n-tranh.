@@ -232,7 +232,7 @@
                                             ?>
                                             <div class="account-review-item">
                                                 <strong><?= e($detail['product_name']) ?></strong>
-                                                <?php if ($reviewRecord): ?>
+                                                <?php if ($reviewRecord && $reviewRecord['status'] === 'approved'): ?>
                                                     <div class="review-stars" aria-label="<?= (int) $reviewRecord['rating'] ?> sao"><?= str_repeat('★', (int) $reviewRecord['rating']) ?><?= str_repeat('☆', 5 - (int) $reviewRecord['rating']) ?></div>
                                                     <p><?= e($reviewRecord['content'] ?: 'Bạn đã đánh giá sản phẩm này.') ?></p>
                                                     <?php foreach ($reviewRecord['media'] as $media): ?>
@@ -243,8 +243,13 @@
                                                             <video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
                                                         <?php endif; ?>
                                                     <?php endforeach; ?>
-                                                    <small><?= $reviewRecord['status'] === 'approved' ? 'Đã duyệt' : ($reviewRecord['status'] === 'rejected' ? 'Bị từ chối' : 'Đang chờ duyệt') ?></small>
+                                                    <small>Đã duyệt</small>
                                                 <?php else: ?>
+                                                    <?php if ($reviewRecord): ?>
+                                                        <div class="review-stars" aria-label="<?= (int) $reviewRecord['rating'] ?> sao"><?= str_repeat('★', (int) $reviewRecord['rating']) ?><?= str_repeat('☆', 5 - (int) $reviewRecord['rating']) ?></div>
+                                                        <p><?= e($reviewRecord['content'] ?: 'Bạn đã gửi đánh giá sản phẩm này.') ?></p>
+                                                        <small><?= $reviewRecord['status'] === 'rejected' ? 'Không duyệt — bạn có thể cập nhật và gửi lại.' : 'Đang chờ duyệt — bạn có thể cập nhật đánh giá.' ?></small>
+                                                    <?php endif; ?>
                                                     <form method="post" enctype="multipart/form-data" action="<?= e(url('account?tab=orders&status=review')) ?>" class="account-review-form">
                                                         <?= csrf_field() ?>
                                                         <input type="hidden" name="form_type" value="review">
@@ -254,18 +259,18 @@
                                                             <legend class="form-label">Chọn số sao</legend>
                                                             <div class="rating-stars-input" role="radiogroup" aria-label="Chọn số sao đánh giá">
                                                                 <?php for ($star = 5; $star >= 1; $star--): ?>
-                                                                    <input class="rating-input-radio" id="rating-<?= (int) $detail['product_id'] ?>-<?= $star ?>" name="rating" type="radio" value="<?= $star ?>" aria-label="<?= $star ?> sao" required>
-                                                                    <label for="rating-<?= (int) $detail['product_id'] ?>-<?= $star ?>" title="<?= $star ?> sao" aria-label="<?= $star ?> sao">★</label>
+                                                                    <input class="rating-input-radio" id="rating-<?= (int) $selectedOrder['id'] ?>-<?= (int) $detail['product_id'] ?>-<?= $star ?>" name="rating" type="radio" value="<?= $star ?>" aria-label="<?= $star ?> sao" <?= $reviewRecord && (int) $reviewRecord['rating'] === $star ? 'checked' : '' ?> required>
+                                                                    <label for="rating-<?= (int) $selectedOrder['id'] ?>-<?= (int) $detail['product_id'] ?>-<?= $star ?>" title="<?= $star ?> sao" aria-label="<?= $star ?> sao">★</label>
                                                                 <?php endfor; ?>
                                                             </div>
                                                         </fieldset>
                                                         <label class="form-label" for="review-<?= (int) $detail['product_id'] ?>">Nhận xét</label>
-                                                        <textarea class="form-control mb-2" id="review-<?= (int) $detail['product_id'] ?>" name="content" rows="3" maxlength="3000" placeholder="Chia sẻ trải nghiệm của bạn"></textarea>
+                                                        <textarea class="form-control mb-2" id="review-<?= (int) $detail['product_id'] ?>" name="content" rows="3" maxlength="3000" placeholder="Chia sẻ trải nghiệm của bạn"><?= e($reviewRecord['content'] ?? '') ?></textarea>
                                                         <label class="form-label" for="review-images-<?= (int) $detail['product_id'] ?>">Hình ảnh (tối đa 4 ảnh, 5MB mỗi ảnh)</label>
                                                         <input class="form-control mb-2" id="review-images-<?= (int) $detail['product_id'] ?>" name="review_images[]" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
                                                         <label class="form-label" for="review-video-<?= (int) $detail['product_id'] ?>">Video (tối đa 50MB)</label>
                                                         <input class="form-control mb-2" id="review-video-<?= (int) $detail['product_id'] ?>" name="review_video" type="file" accept="video/mp4,video/webm,video/quicktime">
-                                                        <button class="btn btn-primary btn-sm mt-2" type="submit">Gửi đánh giá</button>
+                                                        <button class="btn btn-primary btn-sm mt-2" type="submit"><?= $reviewRecord ? 'Cập nhật đánh giá' : 'Gửi đánh giá' ?></button>
                                                     </form>
                                                 <?php endif; ?>
                                             </div>

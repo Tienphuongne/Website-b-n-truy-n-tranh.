@@ -54,6 +54,7 @@ class ProductsController extends BaseController
         $images = [];
         $reviews = [];
         $userReview = null;
+        $reviewOrderId = null;
         $related = [];
         $databaseError = null;
 
@@ -67,8 +68,19 @@ class ProductsController extends BaseController
                     $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
                     $reviewModel = new ReviewModel();
                     $reviews = $reviewModel->getApprovedForProduct($id);
-                    if (!empty($_SESSION['user']['id'])) {
-                        $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $id);
+                    if (
+                        ($_SESSION['user']['role'] ?? '') === 'customer'
+                        && !empty($_SESSION['user']['id'])
+                    ) {
+                        $userId = (int) $_SESSION['user']['id'];
+                        $userReview = $reviewModel->getSummaryForUserProduct($userId, $id);
+                        if (!$userReview) {
+                            $reviewOrderId = $reviewModel->getCompletedOrderIdForUserProduct(
+                                $userId,
+                                (string) ($_SESSION['user']['email'] ?? ''),
+                                $id
+                            );
+                        }
                     }
                 }
             }

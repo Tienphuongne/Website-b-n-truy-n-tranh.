@@ -47,6 +47,7 @@
                 <?php elseif ($field['type'] === 'select'): ?>
                     <label class="form-label" for="field-<?= e($field['name']) ?>"><?= e($field['label']) ?></label>
                     <select class="form-select mb-3" id="field-<?= e($field['name']) ?>" name="<?= e($field['name']) ?>" required>
+                        <?php if (($_GET['resource'] ?? '') === 'reviews' && $field['name'] === 'status' && !array_key_exists((string) $value, $field['options'])): ?><option value="" selected disabled>Chọn trạng thái</option><?php endif; ?>
                         <?php foreach ($field['options'] as $option => $label): ?><option value="<?= e($option) ?>" <?= (string) $value === (string) $option ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                     </select>
                 <?php elseif ($field['type'] === 'images'): ?>

@@ -16,6 +16,25 @@ class ReviewModel extends BaseModel
         return $this->attachMedia($reviews);
     }
 
+    public function getCompletedOrderIdForUserProduct($userId, $email, $productId)
+    {
+        return $this->execute(
+            "SELECT o.id
+             FROM orders o
+             INNER JOIN order_details od ON od.order_id = o.id
+             WHERE od.product_id = :product_id
+               AND o.status = 'completed'
+               AND (o.user_id = :user_id OR (o.user_id IS NULL AND LOWER(o.email) = LOWER(:email)))
+             ORDER BY o.created_at DESC, o.id DESC
+             LIMIT 1",
+            [
+                'product_id' => (int) $productId,
+                'user_id' => (int) $userId,
+                'email' => (string) $email,
+            ]
+        )->fetchColumn() ?: null;
+    }
+
     public function createForCompletedOrder($orderId, $productId, $userId, $email, $rating, $content, array $media)
     {
         if ($rating < 1 || $rating > 5 || count($media) > 5) {
@@ -45,27 +64,54 @@ class ReviewModel extends BaseModel
                 throw new DomainException('Chỉ có thể đánh giá sản phẩm trong đơn hàng đã hoàn tất của bạn.');
             }
 
-            $this->execute(
-                "INSERT INTO reviews (product_id, user_id, rating, content, status, created_at)
-                 VALUES (:product_id, :user_id, :rating, :content, 'pending', NOW())",
-                [
-                    'product_id' => (int) $productId,
-                    'user_id' => (int) $userId,
-                    'rating' => (int) $rating,
-                    'content' => $content,
-                ]
-            );
-            $reviewId = (int) $this->pdo->lastInsertId();
-            $mediaStatement = $this->pdo->prepare(
-                'INSERT INTO review_media (review_id, media_type, file_path)
-                 VALUES (:review_id, :media_type, :file_path)'
-            );
-            foreach ($media as $item) {
-                $mediaStatement->execute([
-                    'review_id' => $reviewId,
-                    'media_type' => $item['media_type'],
-                    'file_path' => $item['file_path'],
-                ]);
+            $existingReview = $this->execute(
+                'SELECT id, status FROM reviews
+                 WHERE product_id = :product_id AND user_id = :user_id
+                 LIMIT 1 FOR UPDATE',
+                ['product_id' => (int) $productId, 'user_id' => (int) $userId]
+            )->fetch();
+            if ($existingReview && $existingReview['status'] === 'approved') {
+                throw new DomainException('Bạn đã có đánh giá được duyệt cho truyện này.');
+            }
+
+            if ($existingReview) {
+                $reviewId = (int) $existingReview['id'];
+                $this->execute(
+                    "UPDATE reviews
+                     SET rating = :rating, content = :content, status = 'pending', created_at = NOW()
+                     WHERE id = :id",
+                    [
+                        'rating' => (int) $rating,
+                        'content' => $content,
+                        'id' => $reviewId,
+                    ]
+                );
+            } else {
+                $this->execute(
+                    "INSERT INTO reviews (product_id, user_id, rating, content, status, created_at)
+                     VALUES (:product_id, :user_id, :rating, :content, 'pending', NOW())",
+                    [
+                        'product_id' => (int) $productId,
+                        'user_id' => (int) $userId,
+                        'rating' => (int) $rating,
+                        'content' => $content,
+                    ]
+                );
+                $reviewId = (int) $this->pdo->lastInsertId();
+            }
+
+            if ($media) {
+                $mediaStatement = $this->pdo->prepare(
+                    'INSERT INTO review_media (review_id, media_type, file_path)
+                     VALUES (:review_id, :media_type, :file_path)'
+                );
+                foreach ($media as $item) {
+                    $mediaStatement->execute([
+                        'review_id' => $reviewId,
+                        'media_type' => $item['media_type'],
+                        'file_path' => $item['file_path'],
+                    ]);
+                }
             }
 
             $this->pdo->commit();
@@ -79,21 +125,18 @@ class ReviewModel extends BaseModel
         }
     }
 
-    public function create($productId, $userId, $rating, $content)
+    public function getForUserProduct($userId, $productId)
     {
-        $this->execute(
-            "INSERT INTO reviews (product_id, user_id, rating, content, status, created_at)
-             VALUES (:product_id, :user_id, :rating, :content, 'pending', NOW())",
-            [
-                'product_id' => (int) $productId,
-                'user_id' => (int) $userId,
-                'rating' => (int) $rating,
-                'content' => $content,
-            ]
-        );
+        $review = $this->getSummaryForUserProduct($userId, $productId);
+
+        if ($review) {
+            $review['media'] = $this->getMediaForReview((int) $review['id']);
+        }
+
+        return $review;
     }
 
-    public function getForUserProduct($userId, $productId)
+    public function getSummaryForUserProduct($userId, $productId)
     {
         $review = $this->execute(
             'SELECT id, rating, content, status, created_at
@@ -102,10 +145,6 @@ class ReviewModel extends BaseModel
              LIMIT 1',
             ['user_id' => (int) $userId, 'product_id' => (int) $productId]
         )->fetch();
-
-        if ($review) {
-            $review['media'] = $this->getMediaForReview((int) $review['id']);
-        }
 
         return $review;
     }

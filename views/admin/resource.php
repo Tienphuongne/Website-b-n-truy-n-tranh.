@@ -19,6 +19,7 @@ $columnLabels = [
     'product_name' => 'Tên truyện',
     'reviewer_name' => 'Khách hàng',
     'review_content' => 'Nội dung nhận xét',
+    'purchase_status' => 'Đơn hàng',
     'order_id' => 'Mã đơn hàng',
     'rating' => 'Điểm đánh giá',
     'reason' => 'Lý do trả hàng',
@@ -77,7 +78,7 @@ $valueLabels = [
         'role' => ['customer' => 'Khách hàng', 'admin' => 'Quản trị viên'],
     ],
     'reviews' => [
-        'status' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Từ chối'],
+        'status' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Không duyệt'],
     ],
     'coupons' => [
         'discount_type' => ['fixed' => 'Số tiền cố định', 'percent' => 'Phần trăm'],

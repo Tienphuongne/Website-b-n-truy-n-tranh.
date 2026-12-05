@@ -34,6 +34,38 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    document.querySelectorAll('[data-review-list]').forEach(function (list) {
+        var moreButton = list.parentElement.querySelector('[data-review-more]');
+        var reviews = Array.prototype.slice.call(list.querySelectorAll('[data-review-item]'));
+        var visibleCount = 5;
+        var batchSize = 5;
+
+        if (!moreButton || reviews.length <= visibleCount) return;
+
+        reviews.slice(visibleCount).forEach(function (review) {
+            review.hidden = true;
+        });
+        moreButton.hidden = false;
+        moreButton.textContent = 'Xem thêm đánh giá (' + (reviews.length - visibleCount) + ')';
+        moreButton.addEventListener('click', function () {
+            var hiddenReviews = reviews.filter(function (review) {
+                return review.hidden;
+            });
+            hiddenReviews.slice(0, batchSize).forEach(function (review) {
+                review.hidden = false;
+            });
+
+            var remainingCount = reviews.filter(function (review) {
+                return review.hidden;
+            }).length;
+            if (remainingCount === 0) {
+                moreButton.hidden = true;
+            } else {
+                moreButton.textContent = 'Xem thêm đánh giá (' + remainingCount + ')';
+            }
+        });
+    });
+
     var scrollStateKey = '_truyenthvi_scroll_state';
     window.addEventListener('pageshow', function () {
         try {
