@@ -51,12 +51,14 @@ class ProductModel extends BaseModel
         $params = [];
 
         if (!empty($filters['q'])) {
-            $search = '%' . $filters['q'] . '%';
-            $conditions[] = '(p.name LIKE :search_name
-                OR p.short_description LIKE :search_description
-                OR p.description LIKE :search_long_description
-                OR EXISTS (SELECT 1 FROM authors sa WHERE sa.id = p.author_id AND sa.name LIKE :search_author)
-                OR EXISTS (SELECT 1 FROM publishers sp WHERE sp.id = p.publisher_id AND sp.name LIKE :search_publisher))';
+            $normalized = normalize_search($filters['q']);
+            $keyword = $normalized !== '' ? $normalized : trim((string) $filters['q']);
+            $search = '%' . $keyword . '%';
+            $conditions[] = '(p.name_search LIKE :search_name
+                OR p.short_description_search LIKE :search_description
+                OR p.description_search LIKE :search_long_description
+                OR EXISTS (SELECT 1 FROM authors sa WHERE sa.id = p.author_id AND sa.name_search LIKE :search_author)
+                OR EXISTS (SELECT 1 FROM publishers sp WHERE sp.id = p.publisher_id AND sp.name_search LIKE :search_publisher))';
             $params['search_name'] = $search;
             $params['search_description'] = $search;
             $params['search_long_description'] = $search;
@@ -131,6 +133,17 @@ class ProductModel extends BaseModel
 
     public function find($id)
     {
+        return $this->findBySlugOrId($id);
+    }
+
+    public function findBySlugOrId($value)
+    {
+        $column = ctype_digit((string) $value) ? 'p.id' : 'p.slug';
+        $value = ctype_digit((string) $value) ? (int) $value : trim((string) $value);
+        if ($value === '' || $value === 0) {
+            return null;
+        }
+
         return $this->execute(
             "SELECT p.*, c.name AS category_name, a.name AS author_name, pub.name AS publisher_name,
                     (SELECT AVG(r.rating) FROM reviews r
@@ -141,9 +154,9 @@ class ProductModel extends BaseModel
              LEFT JOIN categories c ON c.id = p.category_id
              LEFT JOIN authors a ON a.id = p.author_id
              LEFT JOIN publishers pub ON pub.id = p.publisher_id
-             WHERE p.id = :id AND p.status = 'active'
+             WHERE $column = :value AND p.status = 'active'
              LIMIT 1",
-            ['id' => (int) $id]
+            ['value' => $value]
         )->fetch();
     }
 
@@ -224,13 +237,61 @@ class ProductModel extends BaseModel
         }
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $order = implode(',', $ids);
 
         return $this->execute(
-            "SELECT p.*, a.name AS author_name
+            "SELECT p.*, a.name AS author_name,
+                    COALESCE(rs.avg_rating, 0) AS avg_rating,
+                    COALESCE(rs.review_count, 0) AS review_count
              FROM products p
              LEFT JOIN authors a ON a.id = p.author_id
-             WHERE p.id IN ($placeholders) AND p.status = 'active'",
+             LEFT JOIN (
+                 SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS review_count
+                 FROM reviews WHERE status = 'approved' GROUP BY product_id
+             ) rs ON rs.product_id = p.id
+             WHERE p.id IN ($placeholders) AND p.status = 'active'
+             ORDER BY FIELD(p.id, $order)",
             $ids
+        )->fetchAll();
+    }
+
+    public function suggest($query, $limit = 8)
+    {
+        $query = trim((string) $query);
+        if ($query === '') {
+            return [];
+        }
+
+        $limit = max(1, min(10, (int) $limit));
+        $normalized = normalize_search($query);
+        $keyword = $normalized !== '' ? $normalized : $query;
+        $search = '%' . $keyword . '%';
+
+        return $this->execute(
+            "SELECT p.id, p.name, p.slug, p.cover_image, p.sale_price, p.original_price, a.name AS author_name
+             FROM products p
+             LEFT JOIN authors a ON a.id = p.author_id
+             WHERE p.status = 'active'
+               AND (p.name_search LIKE :q_name OR a.name_search LIKE :q_author)
+             ORDER BY CASE WHEN p.name_search LIKE :q_prefix THEN 0 ELSE 1 END, p.sold_quantity DESC, p.id DESC
+             LIMIT $limit",
+            [
+                'q_name' => $search,
+                'q_author' => $search,
+                'q_prefix' => '%' . $keyword . '%',
+            ]
+        )->fetchAll();
+    }
+
+    /**
+     * Danh sách sản phẩm đang bán cho sitemap.xml.
+     */
+    public function getSitemapProducts()
+    {
+        return $this->execute(
+            "SELECT id, slug, updated_at FROM products
+             WHERE status = 'active' AND slug IS NOT NULL AND slug <> ''
+             ORDER BY updated_at DESC"
         )->fetchAll();
     }
 

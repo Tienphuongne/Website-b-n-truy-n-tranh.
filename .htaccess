@@ -2,7 +2,7 @@ Options -Indexes
 
 RewriteEngine On
 
-RewriteRule ^(?:configs|controllers|models|services|views|database)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:configs|controllers|models|services|views|database|data)(?:/|$) - [F,L,NC]
 RewriteRule (^|/)\. - [F,L]
 RewriteRule ^assets/uploads/.*\.(?:php[0-9]?|phtml)$ - [F,L,NC]
 

@@ -82,3 +82,25 @@ unset($fallbackModels);
 // khi chưa cấu hình email. Production luôn gửi link qua email.
 define('APP_ENV', strtolower(getenv('APP_ENV') ?: 'production'));
 define('MAIL_FROM', getenv('MAIL_FROM') ?: '');
+// Email nhận thông báo khi khách thanh toán thành công. Có thể nhập nhiều địa chỉ
+// cách nhau bằng dấu phẩy. Để trống sẽ dùng MAIL_FROM, hoặc chỉ lưu vào Hộp thư demo.
+define('SHOP_NOTIFY_EMAIL', getenv('SHOP_NOTIFY_EMAIL') ?: '');
+
+// Thông tin nhận chuyển khoản. Mặc định là tài khoản demo để thử luồng QR;
+// cập nhật các biến BANK_TRANSFER_* trong .env khi có tài khoản thật.
+define('BANK_TRANSFER_BANK_CODE', getenv('BANK_TRANSFER_BANK_CODE') ?: 'MB');
+define('BANK_TRANSFER_BANK_NAME', getenv('BANK_TRANSFER_BANK_NAME') ?: 'MB Bank (demo)');
+define('BANK_TRANSFER_ACCOUNT', getenv('BANK_TRANSFER_ACCOUNT') ?: '0000000000');
+define('BANK_TRANSFER_ACCOUNT_NAME', getenv('BANK_TRANSFER_ACCOUNT_NAME') ?: 'TRUYENTHUVI DEMO');
+// Dán URL/đường dẫn ảnh QR thật vào đây để thay QR tự tạo. Để trống để tự tạo từ thông tin trên.
+define('BANK_TRANSFER_QR_IMAGE', getenv('BANK_TRANSFER_QR_IMAGE') ?: '');
+// Đặt 0 khi đã dùng thông tin thật để ẩn nhãn "MÃ DEMO".
+define('BANK_TRANSFER_DEMO', strtolower(getenv('BANK_TRANSFER_DEMO') ?: '1'));
+
+// Cổng thanh toán online VNPay. Để trống hai biến đầu để chạy cổng demo local.
+// Thanh toán demo: auto (chỉ bật khi cổng thật chưa cấu hình), 1 (bật), 0 (tắt).
+define('PAYMENT_DEMO_MODE', strtolower(getenv('PAYMENT_DEMO_MODE') ?: 'auto'));
+define('VNPAY_TMN_CODE', getenv('VNPAY_TMN_CODE') ?: '');
+define('VNPAY_HASH_SECRET', getenv('VNPAY_HASH_SECRET') ?: '');
+define('VNPAY_URL', getenv('VNPAY_URL') ?: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
+define('VNPAY_RETURN_URL', getenv('VNPAY_RETURN_URL') ?: '');

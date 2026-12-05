@@ -121,7 +121,19 @@ class AdminController extends BaseController
                 if ($databaseError === null && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $this->requirePost();
                     if ($key === 'orders' && $task === 'edit') {
-                        (new OrderModel())->updateStatus($id, request_string($_POST, 'status'));
+                        $orderModel = new OrderModel();
+                        $previousStatus = $orderModel->updateStatus($id, request_string($_POST, 'status'));
+                        $orderModel->updateTracking(
+                            $id,
+                            limit_text(trim(request_string($_POST, 'shipping_carrier')), 100),
+                            limit_text(trim(request_string($_POST, 'tracking_code')), 120),
+                            request_string($_POST, 'admin_note')
+                        );
+                        try {
+                            MailService::orderStatusChanged((int) $id, $previousStatus);
+                        } catch (Throwable $mailException) {
+                            error_log($mailException->getMessage());
+                        }
                     } else {
                         $model->saveRecord(
                             $key,
@@ -160,7 +172,34 @@ class AdminController extends BaseController
                 return;
             }
 
-            $resource = $model->getResource($key);
+                    $resource = $model->getResource($key);
+        $orderPaymentFilter = trim((string) ($_GET['payment_filter'] ?? ''));
+        if ($key === 'orders' && $resource && !empty($resource['rows'])) {
+            $counts = ['all' => count($resource['rows']), 'pending_transfer' => 0, 'paid' => 0, 'unpaid' => 0];
+            foreach ($resource['rows'] as $r) {
+                $ps = (string) ($r['payment_status'] ?? 'pending');
+                $pm = (string) ($r['payment_method'] ?? '');
+                if ($ps === 'paid') $counts['paid']++;
+                if ($ps !== 'paid') $counts['unpaid']++;
+                if ($pm === 'bank_transfer' && $ps !== 'paid' && ($r['status'] ?? '') !== 'cancelled') $counts['pending_transfer']++;
+            }
+            $resource['payment_counts'] = $counts;
+            if ($orderPaymentFilter === 'pending_transfer') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_method'] ?? '') === 'bank_transfer'
+                        && ($r['payment_status'] ?? 'pending') !== 'paid'
+                        && ($r['status'] ?? '') !== 'cancelled';
+                }));
+            } elseif ($orderPaymentFilter === 'paid') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_status'] ?? 'pending') === 'paid';
+                }));
+            } elseif ($orderPaymentFilter === 'unpaid') {
+                $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
+                    return ($r['payment_status'] ?? 'pending') !== 'paid';
+                }));
+            }
+        }
         } catch (DomainException $exception) {
             flash('danger', $exception->getMessage());
             redirect($this->formTarget($key, $task, $id));
@@ -188,6 +227,81 @@ class AdminController extends BaseController
 
         $title = $resource['title'] ?? ($definition['title'] ?? 'Quản lý dữ liệu');
         $view = 'admin/resource';
+        require PATH_VIEW . 'admin.php';
+    }
+
+    public function confirmPayment()
+    {
+        $this->requireAdmin();
+        $this->requirePost();
+
+        $orderId = filter_input(INPUT_POST, 'order_id', FILTER_VALIDATE_INT);
+        if (!$orderId) {
+            flash('danger', 'Khong tim thay don hang can xac nhan thanh toan.');
+            redirect('admin/orders');
+        }
+
+        try {
+            $order = (new OrderModel())->getForPayment((int) $orderId);
+            if (!$order) {
+                flash('danger', 'Khong tim thay don hang.');
+                redirect('admin/orders');
+            }
+            if (($order['status'] ?? '') === 'cancelled') {
+                flash('warning', 'Don hang da huy, khong the xac nhan thanh toan.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+            if (($order['payment_status'] ?? '') === 'paid') {
+                flash('success', 'Don hang nay da duoc ghi nhan thanh toan.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+
+            $method = (string) ($order['payment_method'] ?? '');
+            if (!in_array($method, ['bank_transfer', 'cod'], true)) {
+                flash('warning', 'Chi xac nhan thu cong cho don chuyen khoan/COD.');
+                redirect('admin/orders/detail?id=' . (int) $orderId);
+            }
+
+            $reference = 'BANK-' . date('YmdHis') . '-' . (int) $orderId;
+            $orderModel = new OrderModel();
+            $newlyPaid = $orderModel->markPaymentResult((int) $orderId, true, $reference);
+            $adminName = (string) ($_SESSION['user']['name'] ?? 'Admin');
+            $orderModel->appendAdminNote((int) $orderId, '[' . date('d/m/Y H:i') . '] ' . $adminName . ' xac nhan da nhan thanh toan (' . $method . ', ref: ' . $reference . ').');
+            if ($newlyPaid) {
+                try {
+                    MailService::paymentSuccess((int) $orderId, $reference);
+                    MailService::paymentReceived((int) $orderId, $reference);
+                } catch (Throwable $mailException) {
+                    error_log($mailException->getMessage());
+                }
+            }
+
+            flash('success', 'Da xac nhan nhan thanh toan cho don hang #' . (int) $orderId . '.');
+        } catch (DomainException | PDOException | RuntimeException $exception) {
+            flash(
+                'danger',
+                $exception instanceof DomainException
+                    ? $exception->getMessage()
+                    : $this->reportDatabaseFailure($exception)
+            );
+        }
+
+        redirect('admin/orders/detail?id=' . (int) $orderId);
+    }
+
+    public function mailLog()
+    {
+        $this->requireAdmin();
+        $records = [];
+        try {
+            $records = MailService::recent(150);
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+            $databaseError = 'Chưa thể đọc hộp thư demo.';
+        }
+
+        $title = 'Hộp thư demo';
+        $view = 'admin/mail-log';
         require PATH_VIEW . 'admin.php';
     }
 

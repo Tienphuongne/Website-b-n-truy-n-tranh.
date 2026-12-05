@@ -1,5 +1,5 @@
 <?php
-$cartCount = array_sum(array_map('intval', $_SESSION['cart'] ?? []));
+$cartCount = cart_total_quantity();
 $headerNotifications = [];
 if (!empty($_SESSION['user'])) {
     try {
@@ -14,10 +14,11 @@ if (!empty($_SESSION['user'])) {
         <a class="brand" href="<?= e(url('')) ?>" aria-label="TruyenThuVi - trang chủ">
             <img class="brand-mark" src="<?= e(PATH_ASSETS . 'images/logo-mark.svg') ?>" alt="" width="38" height="38"><span>Truyen<span class="brand-accent">ThuVi</span></span>
         </a>
-        <form class="header-search" action="<?= e(url('products')) ?>" method="get" role="search">
+        <form class="header-search" action="<?= e(url('products')) ?>" method="get" role="search" data-search-form data-suggest-url="<?= e(url('products/suggest')) ?>">
             <label class="visually-hidden" for="site-search">Tìm truyện tranh</label>
-            <input id="site-search" type="search" name="q" placeholder="Tìm tên truyện, tác giả..." value="<?= e($_GET['q'] ?? '') ?>">
+            <input id="site-search" type="search" name="q" placeholder="Tìm tên truyện, tác giả..." value="<?= e($_GET['q'] ?? '') ?>" autocomplete="off" data-search-input>
             <button type="submit" aria-label="Tìm kiếm">⌕</button>
+            <div class="search-suggest" data-search-suggest hidden></div>
         </form>
         <div class="header-actions">
             <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>

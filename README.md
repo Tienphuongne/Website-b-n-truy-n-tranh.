@@ -5,7 +5,7 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 ## Chạy dự án
 
 1. Cấu hình Apache để thư mục dự án là document root và bật `mod_rewrite`/AllowOverride để dùng `.htaccess`.
-2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql` và `20261128_create_review_media.sql`. Không import lại schema lên database đang có dữ liệu.
+2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql` và `20261203_online_payment_cart_search.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
 3. Mỗi máy tạo file `.env` riêng bằng cách sao chép `.env.example` (PowerShell: `Copy-Item .env.example .env`), rồi cấu hình biến môi trường cho tiến trình PHP:
 
    ```text
@@ -18,6 +18,12 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
    AI_API_KEY=
    AI_MODEL=gemini-3.5-flash-lite
    AI_MODEL_FALLBACKS=gemini-3.1-flash-lite,gemini-flash-latest
+   APP_ENV=local
+   # MAIL_FROM=support@example.com
+   # VNPAY_TMN_CODE=
+   # VNPAY_HASH_SECRET=
+   # VNPAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+   # VNPAY_RETURN_URL=
    ```
 
    Các biến môi trường do Apache/hệ điều hành cung cấp được ưu tiên hơn `.env`. `.htaccess` không đặt sẵn thông tin MySQL; do đó `.env` được dùng nếu Apache không khai báo các biến này. Không đẩy `.env` hoặc API key thật lên Git.
@@ -70,9 +76,31 @@ DB_NAME=manga_house
 
 ## Các route
 
-Các URL thân thiện như `/products`, `/product/detail/1`, `/cart`, `/checkout`, `/account`, `/admin` được rewrite về `index.php`. Có thể truy cập qua query `?action=products` nếu môi trường không bật rewrite.
+Các URL thân thiện như `/products`, `/truyen/{slug}`, `/cart`, `/checkout`, `/account`, `/admin` được rewrite về `index.php`. URL cũ `/product/detail/{id}` vẫn hoạt động để không làm hỏng link đã chia sẻ. Có thể truy cập qua query `?action=products` nếu môi trường không bật rewrite. `sitemap.xml` và `robots.txt` được tạo động từ dữ liệu sản phẩm.
 
-Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF token; mật khẩu được lưu bằng `password_hash()`. Thanh toán hiện hỗ trợ COD và chuyển khoản thủ công, chưa tích hợp cổng thanh toán.
+Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF token; mật khẩu được lưu bằng `password_hash()`.
+
+### Thanh toán online
+
+- Checkout hỗ trợ COD, chuyển khoản, VNPAY, MoMo và thẻ.
+- Đơn **chuyển khoản** hiển thị mã QR demo (VietQR) kèm số tài khoản, số tiền và nội dung `TT DH{id}` ngay sau khi đặt hàng và trong trang tài khoản. Cấu hình tài khoản thật bằng `BANK_TRANSFER_*`; dán `BANK_TRANSFER_QR_IMAGE` để dùng ảnh QR thật và đặt `BANK_TRANSFER_DEMO=0` để ẩn nhãn **MÃ DEMO**.
+- Khi có `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET`, phương thức VNPAY chuyển sang cổng Sandbox thật và xác thực chữ ký ở `payment/vnpay-return` + `payment/vnpay-ipn`.
+- Khi chưa cấu hình, VNPAY/MoMo/thẻ dùng cổng demo tại `payment/gateway`: bấm **Thanh toán thành công** để mô phỏng giao dịch, hoặc **Mô phỏng thất bại** để thử lại.
+- Đơn online sau khi thanh toán thành công chuyển sang **Chờ lấy hàng**, ghi nhận `payments.status = paid`, lưu mã giao dịch và gửi email xác nhận thanh toán.
+- Ngay khi khách thanh toán thành công, hệ thống gửi thông báo cho cửa hàng qua `SHOP_NOTIFY_EMAIL` (nhiều địa chỉ cách nhau bằng dấu phẩy; để trống sẽ dùng `MAIL_FROM`). Thông báo luôn được lưu ở **Hộp thư demo** kể cả khi chưa cấu hình email nhận.
+- Khách đã đăng nhập có nút **Thanh toán ngay** cho đơn online chưa thanh toán trong trang tài khoản.
+
+### Email giao dịch
+
+- Gửi xác nhận đặt hàng, cập nhật trạng thái đơn và thanh toán thành công.
+- Email thật được gửi qua `mail()` khi có `MAIL_FROM`. Mọi email luôn được lưu thành JSON trong `data/mail/YYYY-MM-DD/` để xem tại **Quản trị → Hộp thư demo** khi local chưa có SMTP.
+- Thư mục `data/` bị chặn truy cập trực tiếp bởi `.htaccess`.
+
+### Giỏ hàng và tìm kiếm
+
+- Khách đã đăng nhập lưu giỏ trong bảng `carts`/`cart_details`; khách vãng lai dùng session. Giỏ session được gộp vào database khi đăng nhập/đăng ký/remember-me.
+- Tìm kiếm không dấu dùng các cột `*_search` đã chuẩn hóa, ví dụ gõ `tham tu lung danh conan` vẫn tìm được **Thám Tử Lừng Danh Conan**. Gợi ý tìm kiếm và chatbot dùng cùng dữ liệu chuẩn hóa.
+- Trang chi tiết dùng URL `/truyen/{slug}` với canonical, Open Graph và JSON-LD `Product`; ảnh chia sẻ lấy từ bìa truyện.
 
 Các chức năng cửa hàng chính:
 

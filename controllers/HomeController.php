@@ -10,6 +10,7 @@ class HomeController
         $discounted = [];
         $mostLoved = [];
         $categories = [];
+        $recentlyViewed = [];
         $databaseError = null;
 
         try {
@@ -20,6 +21,11 @@ class HomeController
             $discounted = $products->getDiscounted();
             $mostLoved = $products->getMostLoved();
             $categories = $products->getCategories();
+            $recentIds = array_values(array_filter(
+                array_map('intval', $_SESSION['recently_viewed'] ?? []),
+                static fn($id) => $id > 0
+            ));
+            $recentlyViewed = $recentIds ? $products->getByIds(array_slice($recentIds, 0, 8)) : [];
         } catch (PDOException | RuntimeException $exception) {
             error_log($exception->getMessage());
             $databaseError = 'Cửa hàng đang chuẩn bị dữ liệu. Vui lòng quay lại sau.';

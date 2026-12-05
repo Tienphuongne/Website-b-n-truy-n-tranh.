@@ -74,32 +74,38 @@ $periodHeading = $isMonthly ? 'Doanh thu theo tháng' : 'Doanh thu theo ngày';
         <section class="admin-report-card">
             <h3>Đơn hàng theo trạng thái</h3>
             <?php if ($statuses): ?>
-                <table class="table">
-                    <thead><tr><th>Trạng thái</th><th>Số đơn</th><th>Tổng tiền</th></tr></thead>
-                    <tbody>
-                        <?php foreach ($statuses as $row): ?><tr><td><?= e($statusLabels[$row['status']] ?? $row['status']) ?></td><td><?= (int) $row['total'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
-                    </tbody>
-                </table>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead><tr><th>Trạng thái</th><th>Số đơn</th><th>Tổng tiền</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($statuses as $row): ?><tr><td><?= e($statusLabels[$row['status']] ?? $row['status']) ?></td><td><?= (int) $row['total'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             <?php else: ?><p class="text-muted">Chưa có đơn hàng trong khoảng ngày này.</p><?php endif; ?>
 
             <h3>Sản phẩm bán chạy</h3>
             <?php if ($topProducts): ?>
-                <table class="table">
-                    <thead><tr><th>Sản phẩm</th><th>Đã bán</th><th>Doanh thu</th></tr></thead>
-                    <tbody>
-                        <?php foreach ($topProducts as $row): ?><tr><td><?= e($row['product_name']) ?></td><td><?= (int) $row['quantity'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
-                    </tbody>
-                </table>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead><tr><th>Sản phẩm</th><th>Đã bán</th><th>Doanh thu</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($topProducts as $row): ?><tr><td><?= e($row['product_name']) ?></td><td><?= (int) $row['quantity'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             <?php else: ?><p class="text-muted">Chưa có sản phẩm nào được bán trong khoảng ngày này.</p><?php endif; ?>
 
             <h3>Phương thức thanh toán</h3>
             <?php if ($payments): ?>
-                <table class="table mb-0">
-                    <thead><tr><th>Phương thức</th><th>Số đơn</th><th>Tổng tiền</th></tr></thead>
-                    <tbody>
-                        <?php foreach ($payments as $row): ?><tr><td><?= e($paymentLabels[$row['payment_method']] ?? $row['payment_method']) ?></td><td><?= (int) $row['total'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
-                    </tbody>
-                </table>
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead><tr><th>Phương thức</th><th>Số đơn</th><th>Tổng tiền</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($payments as $row): ?><tr><td><?= e($paymentLabels[$row['payment_method']] ?? $row['payment_method']) ?></td><td><?= (int) $row['total'] ?></td><td><?= number_format((float) $row['revenue'], 0, ',', '.') ?>₫</td></tr><?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             <?php else: ?><p class="text-muted mb-0">Chưa có dữ liệu thanh toán.</p><?php endif; ?>
         </section>
     </div>

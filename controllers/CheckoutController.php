@@ -10,9 +10,25 @@ class CheckoutController extends BaseController
         $databaseError = null;
         $coupon = null;
         $discount = 0;
-        $orderComplete = filter_input(INPUT_GET, 'success', FILTER_VALIDATE_INT) ?: 0;
         $userId = !empty($_SESSION['user']['id']) ? (int) $_SESSION['user']['id'] : 0;
         $userEmail = (string) ($_SESSION['user']['email'] ?? '');
+        $orderComplete = filter_input(INPUT_GET, 'success', FILTER_VALIDATE_INT) ?: 0;
+        $orderCompletePayment = null;
+        if ($orderComplete > 0) {
+            try {
+                $confirmation = (new OrderModel())->getForConfirmation($orderComplete);
+                if ($confirmation && PaymentService::canAccessOrder($confirmation, request_string($_GET, 'token'))) {
+                    $orderCompletePayment = $confirmation;
+                } else {
+                    flash('warning', 'Liên kết xác nhận đơn hàng không hợp lệ hoặc đã hết hạn.');
+                    redirect('');
+                }
+            } catch (PDOException | RuntimeException $exception) {
+                error_log($exception->getMessage());
+                flash('danger', $this->reportDatabaseFailure($exception));
+                redirect('');
+            }
+        }
         $voucherSummary = ['available' => 0, 'used' => 0, 'total' => 0, 'codes' => []];
 
         $savedAddresses = [];
@@ -125,6 +141,19 @@ class CheckoutController extends BaseController
                 }
             }
 
+            // Token dùng một lần: chặn gửi lặp form và tạo trùng đơn hàng.
+            $submittedCheckoutToken = request_string($_POST, 'checkout_token');
+            $sessionCheckoutToken = (string) ($_SESSION['checkout_token'] ?? '');
+            if (
+                $submittedCheckoutToken === ''
+                || $sessionCheckoutToken === ''
+                || !hash_equals($sessionCheckoutToken, $submittedCheckoutToken)
+            ) {
+                flash('danger', 'Phiên xác nhận đơn hàng đã hết hạn. Vui lòng kiểm tra lại giỏ hàng và thử lại.');
+                redirect('checkout');
+            }
+            unset($_SESSION['checkout_token']);
+
             $customer = [
                 'full_name' => trim(request_string($_POST, 'full_name')),
                 'phone' => trim(request_string($_POST, 'phone')),
@@ -134,8 +163,8 @@ class CheckoutController extends BaseController
                 'address' => trim(request_string($_POST, 'address')),
                 'note' => trim(request_string($_POST, 'note')),
             ];
-            $paymentMethod = $_POST['payment_method'] ?? 'cod';
-            $shippingMethod = $_POST['shipping_method'] ?? 'standard';
+            $paymentMethod = strtolower(trim(request_string($_POST, 'payment_method', 'cod')));
+            $shippingMethod = strtolower(trim(request_string($_POST, 'shipping_method', 'standard')));
             if (!array_key_exists($shippingMethod, $this->shippingFees)) {
                 $shippingMethod = 'standard';
             }
@@ -173,9 +202,22 @@ class CheckoutController extends BaseController
                         $coupon ? (int) $coupon['id'] : null,
                         $shippingMethod
                     );
-                    $_SESSION['cart'] = [];
+                    cart_clear();
                     unset($_SESSION['coupon']);
-                    redirect('checkout?success=' . $orderId);
+                    try {
+                        MailService::orderConfirmation($orderId);
+                    } catch (Throwable $mailException) {
+                        error_log($mailException->getMessage());
+                    }
+                    $accessToken = PaymentService::accessToken(
+                        (int) $orderId,
+                        $userId > 0 ? $userId : null
+                    );
+                    $_SESSION['payment_access'][(int) $orderId] = time() + 3600;
+                    if (PaymentService::isOnline($paymentMethod)) {
+                        redirect('payment/start?order=' . (int) $orderId . '&token=' . rawurlencode($accessToken));
+                    }
+                    redirect('checkout?success=' . (int) $orderId . '&token=' . rawurlencode($accessToken));
                 } catch (DomainException $exception) {
                     flash('warning', $exception->getMessage());
                 } catch (PDOException | RuntimeException $exception) {
@@ -207,6 +249,24 @@ class CheckoutController extends BaseController
             $databaseError = 'Chưa thể tải thông tin thanh toán.';
         }
 
+        $subtotal = $this->subtotal($items);
+        $accountFill = json_encode([
+            'full_name' => (string) ($_SESSION['user']['name'] ?? ''),
+            'phone' => (string) ($_SESSION['user']['phone'] ?? ''),
+            'email' => (string) ($_SESSION['user']['email'] ?? ''),
+            'city' => '',
+            'district' => '',
+            'address' => '',
+        ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+        $checkoutToken = '';
+        if (empty($orderComplete) && !empty($items)) {
+            if (empty($_SESSION['checkout_token']) || !is_string($_SESSION['checkout_token'])) {
+                $_SESSION['checkout_token'] = bin2hex(random_bytes(32));
+            }
+            $checkoutToken = $_SESSION['checkout_token'];
+        }
+
         $title = 'Thanh toán';
         $view = 'checkout/index';
         require PATH_VIEW . 'main.php';
@@ -222,7 +282,7 @@ class CheckoutController extends BaseController
 
     private function loadCart()
     {
-        $cart = $_SESSION['cart'] ?? [];
+        $cart = cart_quantities();
         if (!$cart) {
             return [];
         }
@@ -250,11 +310,32 @@ class CheckoutController extends BaseController
                 break;
             }
         }
+        $limits = [
+            'full_name' => 120,
+            'phone' => 20,
+            'email' => 190,
+            'city' => 120,
+            'district' => 120,
+            'address' => 255,
+            'note' => 1000,
+        ];
+        foreach ($limits as $field => $maxLength) {
+            if (mb_strlen($customer[$field]) > $maxLength) {
+                $errors[] = 'Thông tin đặt hàng quá dài. Vui lòng rút gọn lại.';
+                break;
+            }
+        }
+        if ($customer['phone'] !== '') {
+            $phoneDigits = preg_replace('/[\s.\-()]/', '', $customer['phone']);
+            if (!is_string($phoneDigits) || !preg_match('/^(0|\+84)[0-9]{9}$/', $phoneDigits)) {
+                $errors[] = 'Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0).';
+            }
+        }
         if ($customer['email'] !== '' && !filter_var($customer['email'], FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Email không hợp lệ.';
         }
         $allowedMethods = ['cod', 'bank_transfer', 'vnpay', 'momo', 'card'];
-        if (!in_array($paymentMethod, $allowedMethods, true)) {
+        if (!in_array($paymentMethod, $allowedMethods, true) || !PaymentService::isAvailable($paymentMethod)) {
             $errors[] = 'Phương thức thanh toán không hợp lệ.';
         }
         if (!array_key_exists($shippingMethod, $this->shippingFees)) {

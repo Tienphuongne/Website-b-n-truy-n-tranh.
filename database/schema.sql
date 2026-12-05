@@ -40,6 +40,7 @@ CREATE TABLE genres (
 CREATE TABLE authors (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
+    name_search VARCHAR(255) NULL,
     biography TEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -47,6 +48,7 @@ CREATE TABLE authors (
 CREATE TABLE publishers (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
+    name_search VARCHAR(255) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -56,9 +58,12 @@ CREATE TABLE products (
     author_id BIGINT UNSIGNED NULL,
     publisher_id BIGINT UNSIGNED NULL,
     name VARCHAR(220) NOT NULL,
+    name_search VARCHAR(255) NULL,
     slug VARCHAR(240) NOT NULL UNIQUE,
     short_description VARCHAR(500) NULL,
+    short_description_search VARCHAR(500) NULL,
     description TEXT NULL,
+    description_search TEXT NULL,
     cover_image VARCHAR(500) NULL,
     sale_price DECIMAL(12,2) NOT NULL DEFAULT 0,
     original_price DECIMAL(12,2) NULL,
@@ -149,8 +154,10 @@ CREATE TABLE orders (
     address VARCHAR(500) NOT NULL,
     note TEXT NULL,
     coupon_id BIGINT UNSIGNED NULL,
-    payment_method ENUM('cod', 'bank_transfer') NOT NULL DEFAULT 'cod',
+    payment_method ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online') NOT NULL DEFAULT 'cod',
     shipping_method ENUM('standard', 'express') NOT NULL DEFAULT 'standard',
+    shipping_carrier VARCHAR(100) NULL,
+    tracking_code VARCHAR(120) NULL,
     status ENUM('pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
     shipping_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
     discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -207,7 +214,7 @@ CREATE TABLE cancellation_requests (
 CREATE TABLE payments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     order_id BIGINT UNSIGNED NOT NULL,
-    method ENUM('cod', 'bank_transfer') NOT NULL,
+    method ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online') NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     status ENUM('pending', 'paid', 'failed', 'refunded') NOT NULL DEFAULT 'pending',
     transaction_reference VARCHAR(190) NULL,

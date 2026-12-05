@@ -56,7 +56,12 @@
                         <div class="admin-thumb-grid mb-3">
                             <?php foreach ($record['_images'] as $image): ?>
                                 <label class="admin-thumb">
-                                    <img src="<?= e(product_image_url($image['image_path'])) ?>" alt="Ảnh sản phẩm">
+                                    <?php $adminImageUrl = product_image_url($image['image_path'] ?? ''); ?>
+                                    <?php if ($adminImageUrl !== ''): ?>
+                                        <img src="<?= e($adminImageUrl) ?>" alt="Ảnh sản phẩm" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');">
+                                    <?php else: ?>
+                                        <span class="cover-placeholder" aria-hidden="true"><span>✦</span></span>
+                                    <?php endif; ?>
                                     <span><input type="checkbox" name="remove_images[]" value="<?= (int) $image['id'] ?>"> Xóa ảnh này</span>
                                 </label>
                             <?php endforeach; ?>
@@ -65,7 +70,10 @@
                 <?php elseif ($field['type'] === 'file' || $field['type'] === 'file-multiple'): ?>
                     <label class="form-label" for="field-<?= e($field['name']) ?>"><?= e($field['label']) ?></label>
                     <?php if ($field['type'] === 'file' && !empty($record[$field['column'] ?? ''])): ?>
-                        <div class="admin-cover-preview"><img src="<?= e(product_image_url($record[$field['column']])) ?>" alt="Ảnh hiện tại"></div>
+                        <?php $adminCoverUrl = product_image_url($record[$field['column']]); ?>
+                        <?php if ($adminCoverUrl !== ''): ?>
+                            <div class="admin-cover-preview"><img src="<?= e($adminCoverUrl) ?>" alt="Ảnh hiện tại" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');"></div>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <input class="form-control mb-3" id="field-<?= e($field['name']) ?>" type="file" name="<?= e($field['name']) ?><?= $field['type'] === 'file-multiple' ? '[]' : '' ?>" accept="<?= e($field['accept'] ?? 'image/*') ?>" <?= $field['type'] === 'file-multiple' ? 'multiple' : '' ?>>
                 <?php elseif ($field['type'] === 'number' && (!empty($field['currency']) || $currencyCondition)): ?>

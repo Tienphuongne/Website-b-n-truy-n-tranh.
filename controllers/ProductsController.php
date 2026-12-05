@@ -45,10 +45,41 @@ class ProductsController extends BaseController
         require PATH_VIEW . 'main.php';
     }
 
+    public function suggest()
+    {
+        $q = limit_text(trim(request_string($_GET, 'q')), 100);
+        $items = [];
+
+        if ($q !== '') {
+            try {
+                $items = (new ProductModel())->suggest($q, 8);
+            } catch (PDOException | RuntimeException $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'items' => array_map(static function ($item) {
+                return [
+                    'id' => (int) $item['id'],
+                    'name' => (string) $item['name'],
+                    'author' => (string) ($item['author_name'] ?? ''),
+                    'price' => (float) $item['sale_price'],
+                    'original_price' => $item['original_price'] !== null ? (float) $item['original_price'] : null,
+                    'cover' => !empty($item['cover_image']) ? product_image_url($item['cover_image']) : null,
+                    'url' => product_url($item),
+                ];
+            }, $items),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     public function detail()
     {
-        // Router gán id vào $_GET, filter_input() không đọc được giá trị này.
+        // Router gán id/slug vào $_GET, filter_input() không đọc được giá trị này.
         $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        $slug = trim(request_string($_GET, 'slug'));
         $product = null;
         $genres = [];
         $images = [];
@@ -56,6 +87,7 @@ class ProductsController extends BaseController
         $userReview = null;
         $reviewOrderId = null;
         $related = [];
+        $recentlyViewed = [];
         $databaseError = null;
 
         try {
@@ -68,19 +100,8 @@ class ProductsController extends BaseController
                     $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
                     $reviewModel = new ReviewModel();
                     $reviews = $reviewModel->getApprovedForProduct($id);
-                    if (
-                        ($_SESSION['user']['role'] ?? '') === 'customer'
-                        && !empty($_SESSION['user']['id'])
-                    ) {
-                        $userId = (int) $_SESSION['user']['id'];
-                        $userReview = $reviewModel->getSummaryForUserProduct($userId, $id);
-                        if (!$userReview) {
-                            $reviewOrderId = $reviewModel->getCompletedOrderIdForUserProduct(
-                                $userId,
-                                (string) ($_SESSION['user']['email'] ?? ''),
-                                $id
-                            );
-                        }
+                    if (!empty($_SESSION['user']['id'])) {
+                        $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $id);
                     }
                 }
             }
@@ -96,6 +117,28 @@ class ProductsController extends BaseController
         $title = $product ? $product['name'] : 'Không tìm thấy truyện';
         $view = 'products/detail';
         require PATH_VIEW . 'main.php';
+    }
+
+    public function clearRecentlyViewed()
+    {
+        $_SESSION['recently_viewed'] = [];
+        flash('success', 'Đã xóa lịch sử đã xem.');
+        redirect('');
+    }
+
+    private function recordRecentlyViewed($productId)
+    {
+        $productId = (int) $productId;
+        if ($productId <= 0) {
+            return;
+        }
+
+        $items = array_values(array_filter(
+            array_map('intval', $_SESSION['recently_viewed'] ?? []),
+            static fn($id) => $id > 0 && $id !== $productId
+        ));
+        array_unshift($items, $productId);
+        $_SESSION['recently_viewed'] = array_slice($items, 0, 12);
     }
 
     private function activeFilters(array $filters, array $categories, array $genres, array $authors)

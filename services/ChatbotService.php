@@ -148,7 +148,7 @@ class ChatbotService
             'price' => $this->money((float) $row['sale_price']),
             'stock' => (int) $row['stock_quantity'] > 0 ? 'Còn hàng' : 'Hết hàng',
             'rating' => round((float) ($row['avg_rating'] ?? 0), 1),
-            'url' => url('product/detail/' . $id),
+            'url' => product_url(['id' => $id, 'slug' => $row['slug'] ?? '']),
             'description' => limit_text((string) ($row['short_description'] ?? ''), 110),
         ];
     }

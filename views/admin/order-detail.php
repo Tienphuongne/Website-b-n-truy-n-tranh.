@@ -16,6 +16,17 @@ $paymentLabels = [
     'momo' => 'MoMo',
     'card' => 'Thẻ Visa / Master / JCB / Napas',
 ];
+$paymentStatus = (string) ($order['payment_status'] ?? 'pending');
+$paymentStatusLabels = [
+    'pending' => 'Chưa thanh toán',
+    'paid' => 'Đã thanh toán',
+    'failed' => 'Thanh toán thất bại',
+    'refunded' => 'Đã hoàn tiền',
+];
+$paymentMethod = (string) ($order['payment_method'] ?? '');
+$canConfirmPayment = in_array($paymentMethod, ['bank_transfer', 'cod'], true)
+    && $paymentStatus !== 'paid'
+    && ($order['status'] ?? '') !== 'cancelled';
 $subtotal = 0;
 foreach ($items as $item) {
     $subtotal += (float) $item['unit_price'] * (int) $item['quantity'];
@@ -29,19 +40,40 @@ foreach ($items as $item) {
             <h3>Thông tin khách hàng</h3>
             <p><span>Họ tên</span><strong><?= e($order['customer_name']) ?></strong></p>
             <p><span>Điện thoại</span><strong><?= e($order['phone']) ?></strong></p>
-            <p><span>Email</span><strong><?= e($order['email'] ?: '—') ?></strong></p>
+            <p><span>Email</span><strong><?= e($order['email'] ?: '-') ?></strong></p>
             <p><span>Địa chỉ</span><strong><?= e($order['address']) ?>, <?= e($order['district']) ?>, <?= e($order['city']) ?></strong></p>
-            <p><span>Ghi chú</span><strong><?= e($order['note'] ?: '—') ?></strong></p>
+            <p><span>Ghi chú</span><strong><?= e($order['note'] ?: '-') ?></strong></p>
         </div>
         <div class="admin-order-box">
             <h3>Thông tin đơn hàng</h3>
             <p><span>Trạng thái</span><strong><?= e($statusLabels[$order['status']] ?? $order['status']) ?></strong></p>
-            <p><span>Thanh toán</span><strong><?= e($paymentLabels[$order['payment_method']] ?? $order['payment_method']) ?></strong></p>
-            <p><span>Mã giảm giá</span><strong><?= e($order['coupon_code'] ?: '—') ?></strong></p>
+            <p><span>Thanh toán</span><strong><?= e($paymentLabels[$paymentMethod] ?? $paymentMethod) ?></strong></p>
+            <p><span>TT thanh toán</span><strong><?= e($paymentStatusLabels[$paymentStatus] ?? $paymentStatus) ?></strong></p>
+            <p><span>Mã giao dịch</span><strong><?= e(($order['transaction_reference'] ?? '') !== '' ? $order['transaction_reference'] : '-') ?></strong></p>
+            <p><span>Đơn vị vận chuyển</span><strong><?= e(($order['shipping_carrier'] ?? '') !== '' ? $order['shipping_carrier'] : '-') ?></strong></p>
+            <p><span>Mã vận đơn</span><strong><?= e(($order['tracking_code'] ?? '') !== '' ? $order['tracking_code'] : '-') ?></strong></p>
+            <p><span>Mã giảm giá</span><strong><?= e($order['coupon_code'] ?: '-') ?></strong></p>
             <p><span>Tài khoản</span><strong><?= $order['user_id'] ? '#' . (int) $order['user_id'] : 'Khách vãng lai' ?></strong></p>
-            <p><span>Cập nhật</span><strong><?= e($order['updated_at'] ?: '—') ?></strong></p>
+            <p><span>Cập nhật</span><strong><?= e($order['updated_at'] ?: '-') ?></strong></p>
         </div>
     </div>
+
+    <?php if ($canConfirmPayment): ?>
+        <div class="admin-order-box" style="margin-bottom:16px;">
+            <h3>Xác nhận thanh toán</h3>
+            <p style="margin:0 0 12px;color:#666;">Đơn này đang <strong><?= e($paymentStatusLabels[$paymentStatus] ?? $paymentStatus) ?></strong>. Khi đã nhận được tiền (chuyển khoản/COD), bấm xác nhận để cập nhật trạng thái thanh toán.</p>
+            <form method="post" action="<?= e(url('admin/orders/confirm-payment')) ?>" data-confirm="Xác nhận đã nhận thanh toán cho đơn hàng #<?= (int) $order['id'] ?>?">
+                <?= csrf_field() ?>
+                <input type="hidden" name="order_id" value="<?= (int) $order['id'] ?>">
+                <button class="btn btn-primary" type="submit">Xác nhận đã nhận chuyển khoản/thanh toán</button>
+            </form>
+        </div>
+    <?php elseif ($paymentStatus === 'paid'): ?>
+        <div class="admin-order-box" style="margin-bottom:16px;">
+            <h3>Thanh toán</h3>
+            <p style="margin:0;color:#1f8f5f;"><strong>Đã nhận thanh toán.</strong> <?= !empty($order['paid_at']) ? 'Lúc: ' . e($order['paid_at']) : '' ?></p>
+        </div>
+    <?php endif; ?>
 
     <div class="table-responsive admin-order-items">
         <table class="table align-middle">
@@ -69,12 +101,28 @@ foreach ($items as $item) {
 
     <form class="admin-order-status-form" method="post" action="<?= e(url('admin/orders/edit?id=' . (int) $order['id'])) ?>">
         <?= csrf_field() ?>
-        <label class="form-label" for="order-status">Cập nhật trạng thái đơn hàng</label>
-        <div class="admin-order-status-row">
-            <select class="form-select" id="order-status" name="status">
-                <?php foreach ($statusLabels as $value => $label): ?><option value="<?= e($value) ?>" <?= $order['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
-            </select>
-            <button class="btn btn-primary" type="submit">Lưu trạng thái</button>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="order-status">Trạng thái đơn hàng</label>
+                <select class="form-select" id="order-status" name="status">
+                    <?php foreach ($statusLabels as $value => $label): ?><option value="<?= e($value) ?>" <?= $order['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="shipping-carrier">Đơn vị vận chuyển</label>
+                <input class="form-control" id="shipping-carrier" name="shipping_carrier" maxlength="100" value="<?= e($order['shipping_carrier'] ?? '') ?>" placeholder="VD: GHN, GHTK, Viettel Post">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="tracking-code">Mã vận đơn</label>
+                <input class="form-control" id="tracking-code" name="tracking_code" maxlength="120" value="<?= e($order['tracking_code'] ?? '') ?>" placeholder="Nhập mã vận đơn">
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="admin-note">Ghi chú nội bộ (admin)</label>
+                <textarea class="form-control" id="admin-note" name="admin_note" rows="3" placeholder="Ghi chú đối soát, xác nhận chuyển khoản, lưu ý xử lý..."><?= e($order['admin_note'] ?? '') ?></textarea>
+            </div>
+        </div>
+        <div class="mt-3">
+            <button class="btn btn-primary" type="submit">Lưu cập nhật</button>
         </div>
     </form>
 </section>

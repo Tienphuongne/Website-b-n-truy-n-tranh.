@@ -3,8 +3,9 @@
         <nav class="breadcrumb-line"><a href="<?= e(url('')) ?>">Trang chủ</a><span>/</span><a href="<?= e(url('products')) ?>">Truyện tranh</a><?php if (!empty($product['category_id'])): ?><span>/</span><a href="<?= e(url('products?category=' . (int) $product['category_id'])) ?>"><?= e($product['category_name'] ?? 'Danh mục') ?></a><?php endif; ?><span>/</span><span><?= e($product['name']) ?></span></nav>
         <div class="detail-layout">
             <div class="detail-cover">
-                <?php if (!empty($product['cover_image'])): ?>
-                    <img src="<?= e(product_image_url($product['cover_image'])) ?>" alt="Bìa truyện <?= e($product['name']) ?>" onerror="showCoverFallback(this)">
+                <?php $detailCoverUrl = product_image_url($product['cover_image'] ?? ''); ?>
+                <?php if ($detailCoverUrl !== ''): ?>
+                    <img src="<?= e($detailCoverUrl) ?>" alt="Bìa truyện <?= e($product['name']) ?>" onerror="showCoverFallback(this)">
                 <?php else: ?>
                     <div class="cover-placeholder detail-placeholder" aria-hidden="true"><span>✦</span><small>TRUYENTHUVI</small></div>
                 <?php endif; ?>
@@ -47,7 +48,7 @@
                 <form action="<?= e(url('cart/add')) ?>" method="post" class="detail-actions" data-cart-add-form>
                     <?= csrf_field() ?>
                     <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
-                    <input type="hidden" name="return_url" value="<?= e($_SERVER['REQUEST_URI'] ?? ('/product/detail/' . (int) $product['id'])) ?>">
+                    <input type="hidden" name="return_url" value="<?= e($_SERVER['REQUEST_URI'] ?? product_url($product)) ?>">
                     <label class="visually-hidden" for="quantity">Số lượng</label>
                     <div class="quantity-control">
                         <button class="quantity-step" type="button" data-quantity-step="-1" aria-label="Giảm số lượng" aria-controls="quantity" <?= (int) $product['stock_quantity'] < 1 ? 'disabled' : '' ?>>−</button>
@@ -76,37 +77,18 @@
         </section>
         <?php if (!empty($images)): ?>
             <section class="product-gallery">
-                <?php foreach ($images as $image): ?><img src="<?= e(product_image_url($image)) ?>" alt="Ảnh truyện <?= e($product['name']) ?>" loading="lazy"><?php endforeach; ?>
+                <?php foreach ($images as $image): ?>
+                    <?php $galleryUrl = product_image_url($image); ?>
+                    <?php if ($galleryUrl !== ''): ?>
+                        <img src="<?= e($galleryUrl) ?>" alt="Ảnh truyện <?= e($product['name']) ?>" loading="lazy" onerror="this.dataset.fallbackApplied='1';this.classList.add('img-load-failed');">
+                    <?php endif; ?>
+                <?php endforeach; ?>
             </section>
         <?php endif; ?>
         <section class="reviews-section">
             <div class="section-heading"><div><span class="eyebrow">CỘNG ĐỒNG ĐỘC GIẢ</span><h2>Đánh giá và nhận xét</h2></div></div>
             <?php if ($reviews): ?>
-                <div class="review-list" id="product-reviews-<?= (int) $product['id'] ?>" data-review-list>
-                    <?php foreach ($reviews as $review): ?>
-                        <article class="review-item" data-review-item>
-                            <div class="review-heading">
-                                <strong><?= e($review['full_name']) ?></strong>
-                                <span><?= str_repeat('★', (int) $review['rating']) ?><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span>
-                            </div>
-                            <p><?= nl2br(e($review['content'] ?? '')) ?></p>
-                            <?php if (!empty($review['media'])): ?>
-                                <div class="review-media-list">
-                                    <?php foreach ($review['media'] as $media): ?>
-                                        <?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?>
-                                        <?php if ($media['media_type'] === 'image'): ?>
-                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá" loading="lazy"></a>
-                                        <?php else: ?>
-                                            <video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
-                                        <?php endif; ?>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
-                            <small><?= e($review['created_at']) ?></small>
-                        </article>
-                    <?php endforeach; ?>
-                </div>
-                <button class="btn btn-outline-primary review-more-action" type="button" aria-controls="product-reviews-<?= (int) $product['id'] ?>" data-review-more hidden>Xem thêm đánh giá</button>
+                <div class="review-list"><?php foreach ($reviews as $review): ?><article class="review-item"><div class="review-heading"><strong><?= e($review['full_name']) ?></strong><span><?= str_repeat('★', (int) $review['rating']) ?><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span></div><p><?= nl2br(e($review['content'] ?? '')) ?></p><?php if (!empty($review['media'])): ?><div class="review-media-list"><?php foreach ($review['media'] as $media): ?><?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?><?php if ($media['media_type'] === 'image'): ?><a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá" loading="lazy"></a><?php else: ?><video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video><?php endif; ?><?php endforeach; ?></div><?php endif; ?><small><?= e($review['created_at']) ?></small></article><?php endforeach; ?></div>
             <?php else: ?><div class="muted-panel">Chưa có đánh giá được duyệt cho truyện này.</div><?php endif; ?>
             <?php if (!empty($_SESSION['user']) && $userReview): ?>
                 <?php
@@ -154,6 +136,15 @@
             <section class="related-section">
                 <div class="section-heading"><div><span class="eyebrow">CÓ THỂ BẠN SẼ THÍCH</span><h2>Truyện liên quan</h2><p>Cùng danh mục, tác giả hoặc thể loại với truyện bạn đang xem.</p></div></div>
                 <div class="product-grid"><?php foreach ($related as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?></div>
+            </section>
+        <?php endif; ?>
+        <?php if (!empty($recentlyViewed)): ?>
+            <section class="related-section recently-viewed-section">
+                <div class="section-heading">
+                    <div><span class="eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đã xem gần đây</h2><p>Những cuốn truyện bạn vừa xem qua.</p></div>
+                    <a class="text-link" href="<?= e(url('recently-viewed/clear')) ?>">Xóa lịch sử</a>
+                </div>
+                <div class="product-grid"><?php foreach ($recentlyViewed as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?></div>
             </section>
         <?php endif; ?>
     <?php else: ?>

@@ -72,6 +72,25 @@ class OrderModel extends BaseModel
         }
     }
 
+    public function ensureTrackingColumns()
+    {
+        $columns = $this->execute(
+            "SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'orders'
+               AND COLUMN_NAME IN ('shipping_carrier', 'tracking_code')"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $existing = array_flip(array_map('strval', $columns));
+        if (!isset($existing['shipping_carrier'])) {
+            $this->execute("ALTER TABLE orders ADD COLUMN shipping_carrier VARCHAR(100) NULL AFTER shipping_method");
+        }
+        if (!isset($existing['tracking_code'])) {
+            $this->execute("ALTER TABLE orders ADD COLUMN tracking_code VARCHAR(120) NULL AFTER shipping_carrier");
+        }
+    }
+
     public static function cancellationReasons()
     {
         return [
@@ -240,7 +259,7 @@ class OrderModel extends BaseModel
             if ($order['status'] === $status) {
                 $this->pdo->commit();
 
-                return;
+                return $order['status'];
             }
             if ($order['status'] === 'cancelled') {
                 throw new DomainException('Đơn hàng đã hủy không thể chuyển sang trạng thái khác.');
@@ -295,6 +314,8 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            return $order['status'];
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -303,12 +324,70 @@ class OrderModel extends BaseModel
         }
     }
 
+    public function ensureAdminNoteColumn()
+    {
+        $column = $this->execute(
+            "SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'orders'
+               AND COLUMN_NAME = 'admin_note'
+             LIMIT 1"
+        )->fetch();
+        if (!$column) {
+            $this->execute("ALTER TABLE orders ADD COLUMN admin_note TEXT NULL AFTER tracking_code");
+        }
+    }
+
+    public function updateTracking($orderId, $carrier, $trackingCode, $adminNote = null)
+    {
+        $this->ensureTrackingColumns();
+        $this->ensureAdminNoteColumn();
+        $carrier = limit_text(trim((string) $carrier), 100);
+        $trackingCode = limit_text(trim((string) $trackingCode), 120);
+        $adminNote = $adminNote === null ? null : trim((string) $adminNote);
+
+        $this->execute(
+            'UPDATE orders
+             SET shipping_carrier = :carrier,
+                 tracking_code = :tracking_code,
+                 admin_note = :admin_note
+             WHERE id = :id',
+            [
+                'carrier' => $carrier !== '' ? $carrier : null,
+                'tracking_code' => $trackingCode !== '' ? $trackingCode : null,
+                'admin_note' => ($adminNote !== null && $adminNote !== '') ? $adminNote : null,
+                'id' => (int) $orderId,
+            ]
+        );
+    }
+
+    public function appendAdminNote($orderId, $note)
+    {
+        $this->ensureAdminNoteColumn();
+        $note = trim((string) $note);
+        if ($note === '') {
+            return;
+        }
+        $order = $this->execute('SELECT admin_note FROM orders WHERE id = :id LIMIT 1', ['id' => (int) $orderId])->fetch();
+        if (!$order) {
+            return;
+        }
+        $existing = trim((string) ($order['admin_note'] ?? ''));
+        $merged = $existing === '' ? $note : ($existing . "\n" . $note);
+        $this->execute('UPDATE orders SET admin_note = :note WHERE id = :id', [
+            'note' => $merged,
+            'id' => (int) $orderId,
+        ]);
+    }
+
     /**
      * Tra cứu đơn cho khách vãng lai: cần mã đơn VÀ email hoặc số điện thoại
      * trùng với thông tin đã đặt. Chỉ trả về các trường cần thiết cho hỗ trợ.
      */
     public function findForSupport($orderId, $email = '', $phone = '')
     {
+        $this->ensureTrackingColumns();
         $orderId = (int) $orderId;
         $email = trim((string) $email);
         $phone = preg_replace('/\D+/', '', (string) $phone) ?: '';
@@ -330,6 +409,7 @@ class OrderModel extends BaseModel
         $order = $this->execute(
             "SELECT o.id, o.customer_name, o.status, o.created_at, o.total_amount,
                     o.payment_method, o.shipping_fee, o.discount_amount, o.city,
+                    o.shipping_carrier, o.tracking_code,
                     (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count
              FROM orders o
              WHERE o.id = :id AND (" . implode(' OR ', $matches) . ")
@@ -377,16 +457,22 @@ class OrderModel extends BaseModel
     public function getForUser($userId, $email = '')
     {
         $this->ensureReturnWorkflow();
+        $this->ensureTrackingColumns();
 
         return $this->execute(
             "SELECT o.id, o.total_amount, o.status, o.created_at, o.coupon_id,
                     c.code AS coupon_code, o.discount_amount, o.shipping_fee,
-                    o.payment_method, o.customer_name, o.phone, o.address, o.district, o.city,
+                    o.payment_method, o.shipping_method, o.shipping_carrier, o.tracking_code,
+                    o.customer_name, o.phone, o.address, o.district, o.city,
+                    pp.status AS payment_status, pp.transaction_reference,
                     rr.status AS return_status,
                     (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count,
                     (SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od WHERE od.order_id = o.id) AS item_quantity
              FROM orders o
              LEFT JOIN coupons c ON c.id = o.coupon_id
+             LEFT JOIN payments pp ON pp.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
              LEFT JOIN (
                  SELECT r.order_id, r.status
                  FROM return_requests r
@@ -793,6 +879,154 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Dữ liệu đơn hàng kèm sản phẩm và trạng thái thanh toán để gửi email.
+     */
+    public function getForEmail($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.*, c.code AS coupon_code,
+                    p.status AS payment_status, p.transaction_reference
+             FROM orders o
+             LEFT JOIN coupons c ON c.id = o.coupon_id
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        if (!$order) {
+            return null;
+        }
+
+        $order['items'] = $this->execute(
+            'SELECT product_name, unit_price, quantity FROM order_details
+             WHERE order_id = :order_id ORDER BY id',
+            ['order_id' => (int) $orderId]
+        )->fetchAll();
+
+        $subtotal = 0;
+        foreach ($order['items'] as $item) {
+            $subtotal += (float) $item['unit_price'] * (int) $item['quantity'];
+        }
+        $order['subtotal'] = $subtotal;
+
+        return $order;
+    }
+
+    public function getForPayment($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.id, o.user_id, o.customer_name, o.email, o.phone, o.total_amount,
+                    o.payment_method, o.status, o.created_at,
+                    p.status AS payment_status, p.transaction_reference
+             FROM orders o
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        return $order ?: null;
+    }
+
+    /**
+     * Dữ liệu tối thiểu cho trang xác nhận đơn hàng, không kèm thông tin liên hệ.
+     */
+    public function getForConfirmation($orderId)
+    {
+        $order = $this->execute(
+            "SELECT o.id, o.user_id, o.payment_method, o.status, o.created_at, o.total_amount,
+                    p.status AS payment_status
+             FROM orders o
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+
+        return $order ?: null;
+    }
+
+    /**
+     * Ghi nhận kết quả thanh toán online. Idempotent: gọi lại nhiều lần
+     * (VNPay IPN + return URL) không làm thay đổi trạng thái sai.
+     * Trả về true nếu đây là lần đầu ghi nhận thanh toán thành công.
+     */
+    public function markPaymentResult($orderId, $paid, $reference = '')
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $order = $this->execute(
+                'SELECT id, status FROM orders WHERE id = :id FOR UPDATE',
+                ['id' => (int) $orderId]
+            )->fetch();
+            if (!$order) {
+                throw new DomainException('Không tìm thấy đơn hàng.');
+            }
+            if ($order['status'] === 'cancelled') {
+                throw new DomainException('Đơn hàng đã hủy, không thể ghi nhận thanh toán.');
+            }
+
+            $payment = $this->execute(
+                'SELECT id, status FROM payments
+                 WHERE order_id = :order_id ORDER BY id DESC LIMIT 1 FOR UPDATE',
+                ['order_id' => (int) $orderId]
+            )->fetch();
+            if (!$payment) {
+                throw new DomainException('Không tìm thấy giao dịch thanh toán của đơn hàng.');
+            }
+
+            $newlyPaid = false;
+            if ($paid) {
+                if ($payment['status'] === 'paid') {
+                    $this->pdo->commit();
+
+                    return false;
+                }
+                if (!in_array($payment['status'], ['pending', 'failed'], true)) {
+                    $this->pdo->commit();
+
+                    return false;
+                }
+
+                $update = $this->execute(
+                    "UPDATE payments
+                     SET status = 'paid', paid_at = NOW(), transaction_reference = :reference
+                     WHERE id = :id AND status IN ('pending', 'failed')",
+                    [
+                        'reference' => $reference !== '' ? limit_text($reference, 190) : null,
+                        'id' => (int) $payment['id'],
+                    ]
+                );
+                $newlyPaid = $update->rowCount() > 0;
+                if ($newlyPaid && $order['status'] === 'pending') {
+                    $this->execute(
+                        "UPDATE orders SET status = 'confirmed' WHERE id = :id",
+                        ['id' => (int) $orderId]
+                    );
+                }
+            } elseif ($payment['status'] === 'pending') {
+                $this->execute(
+                    "UPDATE payments SET status = 'failed' WHERE id = :id",
+                    ['id' => (int) $payment['id']]
+                );
+            }
+
+            $this->pdo->commit();
+
+            return $newlyPaid;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

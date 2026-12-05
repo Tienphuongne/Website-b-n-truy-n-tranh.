@@ -219,17 +219,278 @@ if (!function_exists('product_image_url')) {
         if (empty($coverImage)) {
             return '';
         }
+        $coverImage = trim((string) $coverImage);
+        if ($coverImage === '') {
+            return '';
+        }
         if (str_starts_with($coverImage, 'http://') || str_starts_with($coverImage, 'https://')) {
             return $coverImage;
         }
-        // Thêm số phiên bản để trình duyệt tải lại bìa sau khi sửa file SVG.
+
         $appendVersion = static function ($url) {
             return str_contains($url, '?') ? $url . '&v=2' : $url . '?v=2';
         };
-        if (str_starts_with($coverImage, 'assets/')) {
-            return $appendVersion(BASE_URL . ltrim($coverImage, '/'));
+        $encodePath = static function ($path) {
+            $path = str_replace('\\', '/', $path);
+            $segments = array_map('rawurlencode', array_filter(explode('/', $path), 'strlen'));
+            return implode('/', $segments);
+        };
+
+        $normalized = ltrim(str_replace('\\', '/', $coverImage), '/');
+        if (str_starts_with($normalized, 'assets/')) {
+            $localPath = PATH_ROOT . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+            if (is_file($localPath)) {
+                return $appendVersion(BASE_URL . $encodePath($normalized));
+            }
+            return '';
         }
-        return $appendVersion(BASE_ASSETS_UPLOADS . ltrim($coverImage, '/\\'));
+
+        $relative = ltrim($normalized, '/');
+        $localPath = PATH_ASSETS_UPLOADS . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+        if (is_file($localPath)) {
+            return $appendVersion(BASE_ASSETS_UPLOADS . $encodePath($relative));
+        }
+
+        return '';
+    }
+}
+
+if (!function_exists('normalize_search')) {
+    /**
+     * Chuẩn hóa chuỗi tìm kiếm: chữ thường, bỏ dấu tiếng Việt, gọn khoảng trắng.
+     * "Đôrêmon" -> "doremon" để khách gõ không dấu vẫn tìm được.
+     */
+    function normalize_search($value)
+    {
+        $text = trim((string) $value);
+        if ($text === '') {
+            return '';
+        }
+
+        if (function_exists('mb_strtolower')) {
+            $text = mb_strtolower($text, 'UTF-8');
+        } else {
+            $text = strtolower($text);
+        }
+
+        if (class_exists('Normalizer')) {
+            $normalized = Normalizer::normalize($text, Normalizer::FORM_D);
+            if ($normalized !== false) {
+                $text = preg_replace('/\p{Mn}+/u', '', $normalized) ?? $normalized;
+            }
+        } else {
+            $map = [
+                'a' => 'áàảãạăắằẳẵặâấầẩẫậäå',
+                'e' => 'éèẻẽẹêếềểễệë',
+                'i' => 'íìỉĩịîï',
+                'o' => 'óòỏõọôốồổỗộơớờởỡợö',
+                'u' => 'úùủũụưứừửữựûü',
+                'y' => 'ýỳỷỹỵÿ',
+                'd' => 'đ',
+                'c' => 'ç',
+                'n' => 'ñ',
+            ];
+            foreach ($map as $replacement => $characters) {
+                $text = preg_replace('/[' . preg_quote($characters, '/') . ']/u', $replacement, $text) ?? $text;
+            }
+        }
+
+        $text = str_replace(['đ', 'Đ'], 'd', $text);
+        $text = preg_replace('/[^a-z0-9]+/u', ' ', $text) ?? $text;
+
+        return trim(preg_replace('/\s+/', ' ', $text) ?? $text);
+    }
+}
+
+if (!function_exists('product_url')) {
+    /**
+     * URL chi tiết sản phẩm ưu tiên slug SEO, tự lùi về URL theo id nếu thiếu slug.
+     *
+     * @param array|int|string $product Mảng sản phẩm, id hoặc slug.
+     */
+    function product_url($product)
+    {
+        if (is_array($product)) {
+            $slug = trim((string) ($product['slug'] ?? ''));
+            if ($slug !== '') {
+                return url('truyen/' . rawurlencode($slug));
+            }
+            $product = (int) ($product['id'] ?? 0);
+        } elseif (!is_int($product) && !ctype_digit((string) $product)) {
+            $slug = trim((string) $product);
+            if ($slug !== '') {
+                return url('truyen/' . rawurlencode($slug));
+            }
+        }
+
+        return url('product/detail/' . (int) $product);
+    }
+}
+
+if (!function_exists('absolute_url')) {
+    function absolute_url($path = '')
+    {
+        $link = url($path);
+        if (preg_match('#^https?://#i', $link)) {
+            return $link;
+        }
+
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+
+        return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $link;
+    }
+}
+
+if (!function_exists('cart_quantities')) {
+    /**
+     * Số lượng từng sản phẩm trong giỏ. Khách đã đăng nhập dùng database,
+     * khách vãng lai dùng session.
+     */
+    function cart_quantities()
+    {
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        if ($userId > 0) {
+            try {
+                return (new CartModel())->quantities($userId);
+            } catch (Throwable $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+
+        $cart = $_SESSION['cart'] ?? [];
+        if (!is_array($cart)) {
+            return [];
+        }
+
+        $clean = [];
+        foreach ($cart as $productId => $quantity) {
+            $productId = (int) $productId;
+            $quantity = (int) $quantity;
+            if ($productId > 0 && $quantity > 0) {
+                $clean[$productId] = $quantity;
+            }
+        }
+
+        return $clean;
+    }
+}
+
+if (!function_exists('cart_total_quantity')) {
+    function cart_total_quantity()
+    {
+        return array_sum(cart_quantities());
+    }
+}
+
+if (!function_exists('cart_add_item')) {
+    function cart_add_item($productId, $quantity = 1, $max = 99)
+    {
+        $productId = (int) $productId;
+        $quantity = max(1, min(99, (int) $quantity));
+        $max = max(1, min(99, (int) $max));
+        if ($productId < 1) {
+            return;
+        }
+
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        if ($userId > 0) {
+            try {
+                (new CartModel())->add($userId, $productId, $quantity, $max);
+                return;
+            } catch (Throwable $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+
+        $cart = cart_quantities();
+        $cart[$productId] = min((int) ($cart[$productId] ?? 0) + $quantity, $max);
+        $_SESSION['cart'] = $cart;
+    }
+}
+
+if (!function_exists('cart_set_quantity')) {
+    function cart_set_quantity($productId, $quantity, $max = 99)
+    {
+        $productId = (int) $productId;
+        $quantity = max(1, min(99, (int) $quantity));
+        $max = max(1, min(99, (int) $max));
+        if ($productId < 1) {
+            return;
+        }
+
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        if ($userId > 0) {
+            try {
+                (new CartModel())->setQuantity($userId, $productId, min($quantity, $max));
+                return;
+            } catch (Throwable $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+
+        $cart = cart_quantities();
+        $cart[$productId] = min($quantity, $max);
+        $_SESSION['cart'] = $cart;
+    }
+}
+
+if (!function_exists('cart_remove_item')) {
+    function cart_remove_item($productId)
+    {
+        $productId = (int) $productId;
+        if ($productId < 1) {
+            return;
+        }
+
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        if ($userId > 0) {
+            try {
+                (new CartModel())->remove($userId, $productId);
+                return;
+            } catch (Throwable $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+
+        $cart = cart_quantities();
+        unset($cart[$productId]);
+        $_SESSION['cart'] = $cart;
+    }
+}
+
+if (!function_exists('cart_clear')) {
+    function cart_clear()
+    {
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        if ($userId > 0) {
+            try {
+                (new CartModel())->clear($userId);
+            } catch (Throwable $exception) {
+                error_log($exception->getMessage());
+            }
+        }
+        $_SESSION['cart'] = [];
+    }
+}
+
+if (!function_exists('cart_merge_guest_to_user')) {
+    /**
+     * Gộp giỏ khách vãng lai vào giỏ database sau khi đăng nhập.
+     */
+    function cart_merge_guest_to_user()
+    {
+        $userId = (int) ($_SESSION['user']['id'] ?? 0);
+        $guestCart = $_SESSION['cart'] ?? [];
+        if ($userId < 1 || !is_array($guestCart) || !$guestCart) {
+            return;
+        }
+
+        try {
+            (new CartModel())->merge($userId, $guestCart);
+            $_SESSION['cart'] = [];
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+        }
     }
 }
 

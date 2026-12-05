@@ -22,7 +22,7 @@ $columnLabels = [
     'purchase_status' => 'Đơn hàng',
     'order_id' => 'Mã đơn hàng',
     'rating' => 'Điểm đánh giá',
-    'reason' => 'Lý do trả hàng',
+    'reason' => 'Lý do',
     'code' => 'Mã giảm giá',
     'discount_type' => 'Kiểu giảm giá',
     'discount_value' => 'Giá trị giảm',
@@ -32,6 +32,8 @@ $columnLabels = [
     'used_count' => 'Số lượt đã dùng',
     'available_count' => 'Số lượt còn lại',
     'message' => 'Nội dung',
+    'payment_method' => 'Thanh toán',
+    'payment_status' => 'TT thanh toán',
 ];
 $valueLabels = [
     'products' => [
@@ -49,6 +51,20 @@ $valueLabels = [
             'completed' => 'Hoàn tất',
             'cancelled' => 'Đã hủy',
         ],
+        'payment_method' => [
+            'cod' => 'COD',
+            'bank_transfer' => 'Chuyển khoản',
+            'vnpay' => 'VNPAY',
+            'momo' => 'MoMo',
+            'card' => 'Thẻ',
+            'online' => 'Online',
+        ],
+        'payment_status' => [
+            'pending' => 'Chưa thanh toán',
+            'paid' => 'Đã thanh toán',
+            'failed' => 'Thất bại',
+            'refunded' => 'Đã hoàn tiền',
+        ],
     ],
     'returns' => [
         'status' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Đã từ chối'],
@@ -63,10 +79,10 @@ $valueLabels = [
     'cancellations' => [
         'status' => ['pending' => 'Chờ duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Đã từ chối'],
         'reason' => [
-            'no_need' => 'Tôi không còn nhu cầu mua',
-            'better_price' => 'Tôi tìm được giá bán tốt hơn',
-            'wrong_order' => 'Tôi đặt nhầm sản phẩm hoặc số lượng',
-            'shipping_address' => 'Tôi muốn thay đổi địa chỉ giao hàng',
+            'no_need' => 'Không còn nhu cầu mua',
+            'better_price' => 'Tìm được giá tốt hơn',
+            'wrong_order' => 'Đặt nhầm sản phẩm/số lượng',
+            'shipping_address' => 'Muốn thay đổi địa chỉ giao hàng',
             'payment_issue' => 'Có vấn đề về thanh toán',
             'other' => 'Lý do khác',
         ],
@@ -91,11 +107,23 @@ $formatCurrency = static function ($value) {
 $formatPercent = static function ($value) {
     return rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',') . '%';
 };
+$orderPaymentFilter = trim((string) ($_GET['payment_filter'] ?? ''));
+$paymentCounts = $resource['payment_counts'] ?? [];
 ?>
 <section class="admin-panel">
-    <div class="admin-panel-heading"><div><h2><?= e($resource['title'] ?? 'Danh sách') ?></h2><p><?= $resourceKey === 'reviews' ? 'Đánh giá chờ duyệt được ưu tiên hiển thị. Chọn “Duyệt” để duyệt hoặc từ chối nhận xét.' : 'Danh sách dữ liệu hiện có trong cửa hàng.' ?></p></div>
+    <div class="admin-panel-heading"><div><h2><?= e($resource['title'] ?? 'Danh sách') ?></h2><p><?= $resourceKey === 'reviews' ? 'Đánh giá chờ duyệt được ưu tiên hiển thị. Chọn "Duyệt" để duyệt hoặc từ chối nhận xét.' : 'Danh sách dữ liệu hiện có trong cửa hàng.' ?></p></div>
         <?php if (!empty($definition['create'])): ?><a class="btn btn-primary btn-sm" href="<?= e(url('admin/' . ($_GET['resource'] ?? '') . '/create')) ?>">+ Thêm mới</a><?php endif; ?>
     </div>
+
+    <?php if ($resourceKey === 'orders'): ?>
+        <div class="admin-list-search" style="gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <a class="btn btn-sm <?= $orderPaymentFilter === '' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders')) ?>">Tất cả (<?= (int) ($paymentCounts['all'] ?? count($resource['rows'] ?? [])) ?>)</a>
+            <a class="btn btn-sm <?= $orderPaymentFilter === 'pending_transfer' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=pending_transfer')) ?>">Chờ xác nhận chuyển khoản (<?= (int) ($paymentCounts['pending_transfer'] ?? 0) ?>)</a>
+            <a class="btn btn-sm <?= $orderPaymentFilter === 'unpaid' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=unpaid')) ?>">Chưa thanh toán (<?= (int) ($paymentCounts['unpaid'] ?? 0) ?>)</a>
+            <a class="btn btn-sm <?= $orderPaymentFilter === 'paid' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=paid')) ?>">Đã thanh toán (<?= (int) ($paymentCounts['paid'] ?? 0) ?>)</a>
+        </div>
+    <?php endif; ?>
+
     <div class="admin-list-search"><input type="search" class="form-control" placeholder="Tìm trong danh sách..." data-admin-search><span><?= count($resource['rows'] ?? []) ?> bản ghi</span></div>
     <?php if (!empty($resource['rows'])): ?>
         <div class="table-responsive"><table class="table align-middle"><thead><tr><?php foreach (array_keys($resource['rows'][0]) as $column): ?><th><?= e($columnLabels[$column] ?? $column) ?></th><?php endforeach; ?><th>Thao tác</th></tr></thead><tbody>
@@ -103,7 +131,7 @@ $formatPercent = static function ($value) {
                 if ($resourceKey === 'coupons' && $column === 'available_count' && $value === null) {
                     $displayValue = 'Không giới hạn';
                 } elseif ($value === null) {
-                    $displayValue = '—';
+                    $displayValue = '-';
                 } elseif ($resourceKey === 'coupons' && $column === 'discount_value') {
                     $displayValue = $row['discount_type'] === 'fixed' ? $formatCurrency($value) : $formatPercent($value);
                 } elseif (in_array($column, ['sale_price', 'total_amount'], true)) {
@@ -111,7 +139,13 @@ $formatPercent = static function ($value) {
                 } else {
                     $displayValue = $valueLabels[$resourceKey][$column][(string) $value] ?? $value;
                 }
-                echo e($displayValue);
+                if ($resourceKey === 'orders' && $column === 'payment_status') {
+                    $status = (string) ($value ?? 'pending');
+                    $color = $status === 'paid' ? '#1f8f5f' : ($status === 'failed' ? '#d64545' : '#b26a00');
+                    echo '<span style="font-weight:700;color:' . $color . ';">' . e($displayValue) . '</span>';
+                } else {
+                    echo e($displayValue);
+                }
                 ?></td><?php endforeach; ?><td class="admin-row-actions">
                 <?php
                 $couponExpired = $resourceKey === 'coupons'
@@ -128,5 +162,5 @@ $formatPercent = static function ($value) {
             </td></tr><?php endforeach; ?>
         </tbody></table></div>
         <p class="small text-muted mb-0">Đang hiển thị tối đa 100 bản ghi gần nhất.</p>
-    <?php else: ?><div class="empty-state compact-empty"><div class="empty-icon">⌕</div><h3>Chưa có dữ liệu</h3><p>Dữ liệu mục này sẽ xuất hiện tại đây sau khi được thêm vào cơ sở dữ liệu.</p></div><?php endif; ?>
+    <?php else: ?><div class="empty-state compact-empty"><div class="empty-icon">📭</div><h3>Chưa có dữ liệu</h3><p>Dữ liệu mục này sẽ xuất hiện tại đây sau khi được thêm vào hệ thống.</p></div><?php endif; ?>
 </section>

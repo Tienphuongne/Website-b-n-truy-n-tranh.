@@ -60,11 +60,19 @@ class AdminModel extends BaseModel
             'fields' => [['name' => 'name', 'label' => 'Tên nhà xuất bản', 'type' => 'text', 'required' => true]],
         ],
         'orders' => [
-            'title' => 'Đơn hàng', 'query' => 'SELECT id, customer_name, total_amount, status, created_at FROM orders ORDER BY created_at DESC LIMIT 100',
-            'table' => 'orders', 'create' => false, 'edit' => true, 'delete' => false, 'detail' => true,
-            'fields' => [['name' => 'status', 'label' => 'Trạng thái đơn hàng', 'type' => 'select', 'options' => ['pending' => 'Chờ xác nhận', 'confirmed' => 'Chờ lấy hàng', 'picked_up' => 'Lấy hàng thành công', 'shipping' => 'Đang giao', 'completed' => 'Hoàn tất', 'cancelled' => 'Đã hủy']]],
-        ],
-        'returns' => [
+                'title' => 'Đơn hàng',
+                'query' => "SELECT o.id, o.customer_name, o.total_amount, o.payment_method,
+                                   COALESCE(p.status, 'pending') AS payment_status,
+                                   o.status, o.created_at
+                            FROM orders o
+                            LEFT JOIN payments p ON p.id = (
+                                SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+                            )
+                            ORDER BY o.created_at DESC, o.id DESC
+                            LIMIT 100",
+                'table' => 'orders', 'create' => false, 'edit' => true, 'delete' => false, 'detail' => true,
+            ],
+            'returns' => [
             'title' => 'Yêu cầu trả hàng',
             'query' => 'SELECT rr.id, rr.order_id, o.customer_name, rr.reason, rr.status, rr.created_at
                         FROM return_requests rr
@@ -193,6 +201,14 @@ class AdminModel extends BaseModel
             )->fetchColumn(),
             'daily_revenue' => $dailyRevenue,
             'status_counts' => $statusCounts,
+            'pending_transfer_orders' => (int) $this->execute(
+                "SELECT COUNT(*)
+                 FROM orders o
+                 INNER JOIN payments p ON p.id = (SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id)
+                 WHERE o.payment_method = 'bank_transfer'
+                   AND o.status <> 'cancelled'
+                   AND p.status <> 'paid'"
+            )->fetchColumn(),
             'recent_orders' => $this->execute(
                 'SELECT id, customer_name, total_amount, status, created_at
                  FROM orders ORDER BY created_at DESC LIMIT 8'
@@ -311,11 +327,17 @@ class AdminModel extends BaseModel
 
     public function getOrderDetail($orderId)
     {
+        (new OrderModel())->ensureTrackingColumns();
+        (new OrderModel())->ensureAdminNoteColumn();
         $order = $this->execute(
-            'SELECT o.*, c.code AS coupon_code
+            "SELECT o.*, c.code AS coupon_code,
+                    p.status AS payment_status, p.transaction_reference, p.paid_at
              FROM orders o
              LEFT JOIN coupons c ON c.id = o.coupon_id
-             WHERE o.id = :id LIMIT 1',
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE o.id = :id LIMIT 1",
             ['id' => (int) $orderId]
         )->fetch();
 
@@ -559,6 +581,23 @@ class AdminModel extends BaseModel
                 "SELECT id FROM genres WHERE id IN ($placeholders)",
                 $genreIds
             )->fetchAll(PDO::FETCH_COLUMN));
+        }
+
+        // Điền cột tìm kiếm không dấu mỗi khi thêm/sửa để tìm kiếm luôn chính xác.
+        $searchColumns = [
+            'products' => [
+                'name' => ['name_search', 255],
+                'short_description' => ['short_description_search', 500],
+                'description' => ['description_search', null],
+            ],
+            'authors' => ['name' => ['name_search', 255]],
+            'publishers' => ['name' => ['name_search', 255]],
+        ];
+        foreach ($searchColumns[$key] ?? [] as $source => [$target, $maxLength]) {
+            if (array_key_exists($source, $values)) {
+                $normalized = normalize_search($values[$source]);
+                $values[$target] = $maxLength === null ? $normalized : limit_text($normalized, $maxLength);
+            }
         }
 
         $galleryPaths = [];

@@ -58,7 +58,7 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
                     if (mb_strlen($slideDescription) > 150) {
                         $slideDescription = rtrim(mb_substr($slideDescription, 0, 147), " .,;:") . '…';
                     }
-                    $slideUrl = url('product/detail/' . (int) $slide['id']);
+                    $slideUrl = product_url($slide);
                     ?>
                     <article class="hero-slide<?= $slideActive ? ' is-active' : '' ?>" data-hero-slide role="group" aria-roledescription="slide" aria-label="<?= $slideIndex + 1 ?> / <?= count($heroSlides) ?>: <?= e($slide['name']) ?>"<?= $slideActive ? '' : ' aria-hidden="true"' ?>>
                         <a class="hero-background" href="<?= e($slideUrl) ?>" aria-label="Xem truyện <?= e($slide['name']) ?>">
@@ -164,9 +164,10 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
         <div class="promo-art">
             <div class="promo-ring" aria-hidden="true"></div>
             <?php if ($promoProduct): ?>
-                <a class="promo-cover" href="<?= e(url('product/detail/' . (int) $promoProduct['id'])) ?>" aria-label="Xem ưu đãi <?= e($promoProduct['name']) ?>">
-                    <?php if (!empty($promoProduct['cover_image'])): ?>
-                        <img src="<?= e(product_image_url($promoProduct['cover_image'])) ?>" alt="Bìa truyện <?= e($promoProduct['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
+                <a class="promo-cover" href="<?= e(product_url($promoProduct)) ?>" aria-label="Xem ưu đãi <?= e($promoProduct['name']) ?>">
+                    <?php $promoCoverUrl = product_image_url($promoProduct['cover_image'] ?? ''); ?>
+                    <?php if ($promoCoverUrl !== ''): ?>
+                        <img src="<?= e($promoCoverUrl) ?>" alt="Bìa truyện <?= e($promoProduct['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                     <?php else: ?>
                         <span class="cover-placeholder"><span>✦</span><small>TRUYENTHUVI</small></span>
                     <?php endif; ?>
@@ -238,15 +239,16 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
         <div class="loved-grid">
             <?php foreach ($lovedTop as $index => $product): ?>
                 <?php
-                $lovedUrl = url('product/detail/' . (int) $product['id']);
+                $lovedUrl = product_url($product);
                 $lovedRating = (float) ($product['avg_rating'] ?? 0);
                 $lovedReviews = (int) ($product['review_count'] ?? 0);
                 ?>
                 <a class="loved-card" href="<?= e($lovedUrl) ?>">
                     <span class="loved-rank"><?= str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT) ?></span>
                     <span class="loved-cover">
-                        <?php if (!empty($product['cover_image'])): ?>
-                            <img src="<?= e(product_image_url($product['cover_image'])) ?>" alt="Bìa truyện <?= e($product['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
+                        <?php $lovedCoverUrl = product_image_url($product['cover_image'] ?? ''); ?>
+                        <?php if ($lovedCoverUrl !== ''): ?>
+                            <img src="<?= e($lovedCoverUrl) ?>" alt="Bìa truyện <?= e($product['name']) ?>" loading="lazy" onerror="showCoverFallback(this)">
                         <?php else: ?>
                             <span class="cover-placeholder"><span>✦</span><small>TRUYENTHUVI</small></span>
                         <?php endif; ?>
@@ -278,6 +280,21 @@ $lovedTop = !empty($mostLoved) ? array_slice($mostLoved, 0, 3) : array_slice($lo
         <div class="muted-panel">Hiện chưa có sản phẩm. Hãy quay lại sau nhé!</div>
     <?php endif; ?>
 </section>
+
+<?php if (!empty($recentlyViewed)): ?>
+<section class="container section-space">
+    <div class="section-heading">
+        <div><span class="eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đã xem gần đây</h2></div>
+        <div class="d-flex gap-3 align-items-center">
+            <a class="text-link" href="<?= e(url('recently-viewed/clear')) ?>">Xóa lịch sử</a>
+            <a class="text-link" href="<?= e(url('products')) ?>">Khám phá thêm <span aria-hidden="true">→</span></a>
+        </div>
+    </div>
+    <div class="product-grid">
+        <?php foreach ($recentlyViewed as $product): require PATH_VIEW . 'components/product-card.php'; endforeach; ?>
+    </div>
+</section>
+<?php endif; ?>
 
 <section class="container newsletter-panel section-space">
     <div><span class="eyebrow">TRUYENTHUVI</span><h2>Chuyện hay đang chờ bạn.</h2><p>Khám phá bộ sưu tập truyện tranh được tuyển chọn cho mọi tâm trạng.</p></div>

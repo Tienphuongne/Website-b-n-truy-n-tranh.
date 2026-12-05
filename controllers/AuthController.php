@@ -34,6 +34,7 @@ class AuthController extends BaseController
                         'phone' => $user['phone'],
                         'role' => $user['role'],
                     ];
+                    cart_merge_guest_to_user();
                     redirect($user['role'] === 'admin' ? 'admin' : 'account');
                 }
                 flash('danger', 'Email/tên đăng nhập hoặc mật khẩu không chính xác.');
@@ -88,6 +89,7 @@ class AuthController extends BaseController
                             'phone' => $user['phone'],
                             'role' => 'customer',
                         ];
+                        cart_merge_guest_to_user();
                         flash('success', 'Tạo tài khoản thành công.');
                         redirect('account');
                     }
@@ -137,15 +139,11 @@ class AuthController extends BaseController
                 (new PasswordResetModel())->create((int) $user['id'], hash('sha256', $token), $expiresAt);
 
                 $link = $this->absoluteUrl('reset-password?token=' . $token);
-                $sent = false;
-                if (MAIL_FROM !== '') {
-                    $subject = 'Đặt lại mật khẩu TruyenThuVi';
-                    $body = "Xin chào {$user['full_name']},\n\n"
-                        . "Bấm vào link sau để đặt lại mật khẩu (có hiệu lực 60 phút):\n{$link}\n\n"
-                    . "Nếu bạn không yêu cầu, hãy bỏ qua email này.\n";
-                    $headers = 'From: ' . MAIL_FROM . "\r\nContent-Type: text/plain; charset=UTF-8\r\n";
-                    $sent = @mail((string) $user['email'], $subject, $body, $headers);
-                }
+                $sent = MailService::passwordReset(
+                    (string) $user['email'],
+                    (string) $user['full_name'],
+                    $link
+                );
 
                 if ($sent) {
                     flash('success', 'Chúng tôi đã gửi link đặt lại mật khẩu tới email của bạn.');
@@ -220,6 +218,8 @@ class AuthController extends BaseController
         }
         clear_remember_cookie();
         unset($_SESSION['user']);
+        // Không giữ quyền xem đơn / token thanh toán sau khi đăng xuất.
+        unset($_SESSION['payment_access'], $_SESSION['_payment_access_secret'], $_SESSION['checkout_token']);
         session_regenerate_id(true);
         flash('success', 'Bạn đã đăng xuất.');
         redirect('');
