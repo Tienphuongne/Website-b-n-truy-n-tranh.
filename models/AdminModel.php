@@ -352,6 +352,7 @@ class AdminModel extends BaseModel
                  FROM order_details WHERE order_id = :order_id ORDER BY id',
                 ['order_id' => (int) $orderId]
             )->fetchAll(),
+            'history' => (new OrderModel())->getStatusHistory((int) $orderId),
         ];
     }
 

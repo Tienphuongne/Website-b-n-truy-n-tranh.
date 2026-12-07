@@ -33,6 +33,8 @@ class OrderHistoryController extends BaseController
         $pageDetails = [];
         $selectedOrder = null;
         $selectedItems = [];
+        $selectedHistory = [];
+        $orderHistories = [];
         $orderNotFound = false;
         $statusCounts = array_fill_keys($statusOptions, 0);
         $totalFiltered = 0;
@@ -58,6 +60,7 @@ class OrderHistoryController extends BaseController
 
                 if ($selectedOrder) {
                     $selectedItems = $model->getDetailsForOrders([$requestedOrderId])[$requestedOrderId] ?? [];
+                    $selectedHistory = $model->getStatusHistory($requestedOrderId);
                 } else {
                     $orderNotFound = true;
                 }
@@ -74,6 +77,7 @@ class OrderHistoryController extends BaseController
                 $orders = array_slice($filtered, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
                 if ($orders) {
                     $pageDetails = $model->getDetailsForOrders(array_column($orders, 'id'));
+                    $orderHistories = $model->getStatusHistoryForOrders(array_column($orders, 'id'), 12);
                 }
             }
         } catch (PDOException | RuntimeException $exception) {

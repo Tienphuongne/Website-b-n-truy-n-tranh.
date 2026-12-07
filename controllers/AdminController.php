@@ -150,13 +150,13 @@ class AdminController extends BaseController
                             }
                         }
 
-                        $previousStatus = $orderModel->updateStatus($id, $status);
+                        $actor = (string) ($_SESSION['user']['name'] ?? 'Admin');
+                        $previousStatus = $orderModel->updateStatus($id, $status, $actor);
 
                         if ($hasTrackingFields) {
                             $orderModel->updateTracking($id, $carrier, $trackingCode, $adminNote);
                         }
 
-                        $actor = (string) ($_SESSION['user']['name'] ?? 'Admin');
                         $orderModel->logStatusChange((int) $id, (string) $previousStatus, $status, $actor);
 
                         try {
@@ -294,8 +294,8 @@ class AdminController extends BaseController
 
             $reference = 'BANK-' . date('YmdHis') . '-' . (int) $orderId;
             $orderModel = new OrderModel();
-            $newlyPaid = $orderModel->markPaymentResult((int) $orderId, true, $reference);
             $adminName = (string) ($_SESSION['user']['name'] ?? 'Admin');
+            $newlyPaid = $orderModel->markPaymentResult((int) $orderId, true, $reference, $adminName);
             $orderModel->appendAdminNote((int) $orderId, '[' . date('d/m/Y H:i') . '] ' . $adminName . ' xac nhan da nhan thanh toan (' . $method . ', ref: ' . $reference . ').');
             if ($newlyPaid) {
                 try {

@@ -68,6 +68,7 @@ $singleItems = $singleOrder
         $order = $singleOrder;
         $items = $singleItems;
         $lookupEmbedded = false;
+        $lookupStatusHistory = $singleHistory;
         require PATH_VIEW . 'pages/_order-lookup-detail.php';
         ?>
     <?php elseif ($resultCount > 1): ?>
@@ -104,6 +105,7 @@ $singleItems = $singleOrder
                         $order = $resultOrder;
                         $items = $entryItems;
                         $lookupEmbedded = true;
+                        $lookupStatusHistory = $orderHistories[$entryId] ?? [];
                         require PATH_VIEW . 'pages/_order-lookup-detail.php';
                         ?>
                     </div>

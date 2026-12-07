@@ -1,6 +1,7 @@
 <?php
 $order = $detail['order'];
 $items = $detail['items'];
+$history = $detail['history'] ?? [];
 $statusLabels = [
     'pending' => 'Chờ xác nhận',
     'confirmed' => 'Chờ lấy hàng',
@@ -72,6 +73,36 @@ foreach ($items as $item) {
         <div class="admin-order-box" style="margin-bottom:16px;">
             <h3>Thanh toán</h3>
             <p style="margin:0;color:#1f8f5f;"><strong>Đã nhận thanh toán.</strong> <?= !empty($order['paid_at']) ? 'Lúc: ' . e($order['paid_at']) : '' ?></p>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($history): ?>
+        <div class="admin-order-box" style="margin-bottom:16px;">
+            <h3>Lịch sử trạng thái</h3>
+            <ol class="order-history-log-list">
+                <?php foreach ($history as $historyRow): ?>
+                    <?php
+                    $historyNewLabel = $statusLabels[$historyRow['new_status']] ?? $historyRow['new_status'];
+                    $historyOldLabel = !empty($historyRow['old_status'])
+                        ? ($statusLabels[$historyRow['old_status']] ?? $historyRow['old_status'])
+                        : '';
+                    ?>
+                    <li>
+                        <span class="order-history-log-dot" aria-hidden="true"></span>
+                        <div>
+                            <strong><?= e($historyNewLabel) ?></strong>
+                            <?php if ($historyOldLabel !== '' && $historyOldLabel !== $historyNewLabel): ?>
+                                <span class="text-muted">từ <?= e($historyOldLabel) ?></span>
+                            <?php endif; ?>
+                            <p>
+                                <?= e(date('d/m/Y H:i', strtotime((string) $historyRow['created_at']))) ?>
+                                <?php if (!empty($historyRow['actor'])): ?> · <?= e($historyRow['actor']) ?><?php endif; ?>
+                            </p>
+                            <?php if (!empty($historyRow['note'])): ?><p class="text-muted"><?= e($historyRow['note']) ?></p><?php endif; ?>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
         </div>
     <?php endif; ?>
 

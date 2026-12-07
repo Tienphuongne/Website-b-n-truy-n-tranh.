@@ -290,7 +290,7 @@ class OrderModel extends BaseModel
         $this->appendAdminNote((int) $orderId, $message);
     }
 
-    public function updateStatus($orderId, $status)
+    public function updateStatus($orderId, $status, $actor = 'Hệ thống', $note = '')
     {
         $allowed = ['pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled'];
         if (!in_array($status, $allowed, true)) {
@@ -379,6 +379,18 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            try {
+                (new OrderStatusHistoryModel())->add(
+                    (int) $orderId,
+                    (string) $status,
+                    (string) $order['status'],
+                    (string) $actor,
+                    (string) $note
+                );
+            } catch (Throwable $historyException) {
+                error_log($historyException->getMessage());
+            }
 
             try {
                 (new UserNotificationModel())->createForOrderStatus(
@@ -591,6 +603,66 @@ class OrderModel extends BaseModel
         )->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    public function getStatusHistory($orderId, $limit = 40)
+    {
+        try {
+            $historyModel = new OrderStatusHistoryModel();
+            $history = $historyModel->forOrder((int) $orderId, $limit);
+            if ($history) {
+                return $history;
+            }
+
+            $order = $this->execute(
+                'SELECT status, created_at FROM orders WHERE id = :id LIMIT 1',
+                ['id' => (int) $orderId]
+            )->fetch();
+            if ($order) {
+                $historyModel->seedForOrder((int) $orderId, (string) $order['status'], (string) $order['created_at']);
+                return $historyModel->forOrder((int) $orderId, $limit);
+            }
+        } catch (Throwable $historyException) {
+            error_log($historyException->getMessage());
+        }
+
+        return [];
+    }
+
+    public function getStatusHistoryForOrders(array $orderIds, $perOrder = 40)
+    {
+        try {
+            $historyModel = new OrderStatusHistoryModel();
+            $history = $historyModel->forOrders($orderIds, $perOrder);
+            $missing = [];
+            foreach ($orderIds as $orderId) {
+                $orderId = (int) $orderId;
+                if ($orderId > 0 && empty($history[$orderId])) {
+                    $missing[] = $orderId;
+                }
+            }
+            if ($missing) {
+                $placeholders = implode(', ', array_fill(0, count($missing), '?'));
+                $orders = $this->execute(
+                    "SELECT id, status, created_at FROM orders WHERE id IN ($placeholders)",
+                    $missing
+                )->fetchAll();
+                foreach ($orders as $order) {
+                    $historyModel->seedForOrder(
+                        (int) $order['id'],
+                        (string) $order['status'],
+                        (string) $order['created_at']
+                    );
+                }
+                $history = $historyModel->forOrders($orderIds, $perOrder);
+            }
+
+            return $history;
+        } catch (Throwable $historyException) {
+            error_log($historyException->getMessage());
+        }
+
+        return [];
+    }
+
     public function getDetailsForUser($orderId, $userId, $email = '')
     {
         return $this->execute(
@@ -754,7 +826,7 @@ class OrderModel extends BaseModel
             throw new DomainException('Không tìm thấy đơn hàng trong lịch sử của bạn.');
         }
         if ((string) $order['status'] === 'pending') {
-            $this->updateStatus((int) $orderId, 'cancelled');
+            $this->updateStatus((int) $orderId, 'cancelled', 'Khách hàng', 'Khách tự hủy đơn khi đang chờ xác nhận.');
             return 'cancelled';
         }
         if ((string) $order['status'] === 'confirmed') {
@@ -789,7 +861,7 @@ class OrderModel extends BaseModel
 
         if ((string) $order['status'] === 'pending') {
             $this->saveCancellationRequest((int) $orderId, $reason, trim($description), 'approved');
-            $this->updateStatus((int) $orderId, 'cancelled');
+            $this->updateStatus((int) $orderId, 'cancelled', 'Khách hàng', 'Khách gửi yêu cầu hủy đơn khi đang chờ xác nhận.');
             return 'cancelled';
         }
 
@@ -895,7 +967,7 @@ class OrderModel extends BaseModel
         }
 
         if ($decision === 'approved') {
-            $this->updateStatus((int) $request['order_id'], 'cancelled');
+            $this->updateStatus((int) $request['order_id'], 'cancelled', 'Quản trị viên', 'Duyệt yêu cầu hủy đơn của khách.');
         }
         $this->execute(
             'UPDATE cancellation_requests
@@ -1204,7 +1276,7 @@ class OrderModel extends BaseModel
      * (VNPay IPN + return URL) không làm thay đổi trạng thái sai.
      * Trả về true nếu đây là lần đầu ghi nhận thanh toán thành công.
      */
-    public function markPaymentResult($orderId, $paid, $reference = '')
+    public function markPaymentResult($orderId, $paid, $reference = '', $actor = 'Cổng thanh toán')
     {
         $this->pdo->beginTransaction();
         try {
@@ -1229,6 +1301,7 @@ class OrderModel extends BaseModel
             }
 
             $newlyPaid = false;
+            $statusAdvanced = false;
             if ($paid) {
                 if ($payment['status'] === 'paid') {
                     $this->pdo->commit();
@@ -1251,7 +1324,8 @@ class OrderModel extends BaseModel
                     ]
                 );
                 $newlyPaid = $update->rowCount() > 0;
-                if ($newlyPaid && $order['status'] === 'pending') {
+                $statusAdvanced = $newlyPaid && $order['status'] === 'pending';
+                if ($statusAdvanced) {
                     $this->execute(
                         "UPDATE orders SET status = 'confirmed' WHERE id = :id",
                         ['id' => (int) $orderId]
@@ -1265,6 +1339,20 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            if ($statusAdvanced) {
+                try {
+                    (new OrderStatusHistoryModel())->add(
+                        (int) $orderId,
+                        'confirmed',
+                        'pending',
+                        $actor,
+                        'Ghi nhận thanh toán thành công.'
+                    );
+                } catch (Throwable $historyException) {
+                    error_log($historyException->getMessage());
+                }
+            }
 
             if ($newlyPaid) {
                 try {

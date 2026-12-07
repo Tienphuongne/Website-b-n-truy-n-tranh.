@@ -3,8 +3,10 @@
  * Chi tiết một đơn hàng dùng cho trang tra cứu công khai.
  * Biến cần có: $order (array), $items (array).
  * Biến tuỳ chọn: $lookupEmbedded (bool) — true khi nằm trong danh sách nhiều đơn.
+ *               $lookupStatusHistory (array) — lịch sử trạng thái của đơn.
  */
 $lookupEmbedded = !empty($lookupEmbedded);
+$lookupStatusHistory = $lookupStatusHistory ?? [];
 $lookupBackUrl = $lookupBackUrl ?? url('order-lookup');
 $lookupBackLabel = $lookupBackLabel ?? '← Tra cứu đơn khác';
 $lookupManageUrl = $lookupManageUrl ?? '';
@@ -94,6 +96,36 @@ $lookupFormatDate = static function ($value) {
                 </li>
             <?php endforeach; ?>
         </ol>
+    <?php endif; ?>
+
+    <?php if ($lookupStatusHistory): ?>
+        <section class="order-history-log">
+            <h3>Lịch sử trạng thái</h3>
+            <ol class="order-history-log-list">
+                <?php foreach ($lookupStatusHistory as $historyRow): ?>
+                    <?php
+                    $historyNewLabel = $lookupStatusLabels[$historyRow['new_status']] ?? $historyRow['new_status'];
+                    $historyOldLabel = !empty($historyRow['old_status'])
+                        ? ($lookupStatusLabels[$historyRow['old_status']] ?? $historyRow['old_status'])
+                        : '';
+                    ?>
+                    <li>
+                        <span class="order-history-log-dot" aria-hidden="true"></span>
+                        <div>
+                            <strong><?= e($historyNewLabel) ?></strong>
+                            <?php if ($historyOldLabel !== '' && $historyOldLabel !== $historyNewLabel): ?>
+                                <span class="text-muted">từ <?= e($historyOldLabel) ?></span>
+                            <?php endif; ?>
+                            <p>
+                                <?= e($lookupFormatDate($historyRow['created_at'])) ?>
+                                <?php if (!empty($historyRow['actor'])): ?> · <?= e($historyRow['actor']) ?><?php endif; ?>
+                            </p>
+                            <?php if (!empty($historyRow['note'])): ?><p class="text-muted"><?= e($historyRow['note']) ?></p><?php endif; ?>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ol>
+        </section>
     <?php endif; ?>
 
     <div class="order-lookup-grid">

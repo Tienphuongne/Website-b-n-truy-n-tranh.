@@ -75,6 +75,7 @@ $buildUrl = static function (array $overrides = []) use ($baseParams) {
         $lookupBackUrl = $buildUrl([]);
         $lookupBackLabel = '← Tất cả đơn hàng';
         $lookupManageUrl = url('account?tab=orders&order=' . (int) $selectedOrder['id']);
+        $lookupStatusHistory = $selectedHistory;
         require PATH_VIEW . 'pages/_order-lookup-detail.php';
         ?>
     <?php elseif ($orderNotFound): ?>
@@ -117,6 +118,8 @@ $buildUrl = static function (array $overrides = []) use ($baseParams) {
                     $rowId = (int) $orderRow['id'];
                     $rowBucket = $statusBucketOf($orderRow);
                     $rowItems = $pageDetails[$rowId] ?? [];
+                    $rowHistory = $orderHistories[$rowId] ?? [];
+                    $latestHistory = $rowHistory[0] ?? null;
                     $productNames = array_values(array_filter(array_map(static function ($item) {
                         return trim((string) ($item['product_name'] ?? ''));
                     }, $rowItems)));
@@ -151,6 +154,9 @@ $buildUrl = static function (array $overrides = []) use ($baseParams) {
                             <span class="payment-status payment-<?= e($orderRow['payment_status'] ?? 'pending') ?>">
                                 <?= e($paymentStatusLabels[$orderRow['payment_status'] ?? 'pending'] ?? 'Chưa thanh toán') ?>
                             </span>
+                            <?php if ($latestHistory): ?>
+                                <span>Cập nhật: <?= e($formatDate($latestHistory['created_at'])) ?></span>
+                            <?php endif; ?>
                         </div>
 
                         <div class="history-order-card-foot">

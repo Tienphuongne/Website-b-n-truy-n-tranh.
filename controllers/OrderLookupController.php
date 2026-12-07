@@ -17,6 +17,8 @@ class OrderLookupController extends BaseController
         $items = [];
         $orders = [];
         $orderDetails = [];
+        $singleHistory = [];
+        $orderHistories = [];
         $searched = false;
         $error = null;
         $orderIdInput = '';
@@ -44,11 +46,13 @@ class OrderLookupController extends BaseController
                         $order = $model->findForLookup((int) $orderIdInput, $contactInput);
                         if ($order) {
                             $items = $model->getDetailsForLookup((int) $order['id']);
+                            $singleHistory = $model->getStatusHistory((int) $order['id']);
                         }
                     } else {
                         $orders = $model->findAllForLookup($contactInput);
                         if ($orders) {
                             $orderDetails = $model->getDetailsForOrders(array_column($orders, 'id'));
+                            $orderHistories = $model->getStatusHistoryForOrders(array_column($orders, 'id'));
                         }
                     }
 
