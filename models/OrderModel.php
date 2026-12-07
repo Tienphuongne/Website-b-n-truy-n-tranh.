@@ -238,6 +238,58 @@ class OrderModel extends BaseModel
         }
     }
 
+    public static function statusLabels()
+    {
+        return [
+            'pending' => 'Chờ xác nhận',
+            'confirmed' => 'Chờ lấy hàng',
+            'picked_up' => 'Lấy hàng thành công',
+            'shipping' => 'Đang giao',
+            'completed' => 'Hoàn tất',
+            'cancelled' => 'Đã hủy',
+        ];
+    }
+
+    public static function allowedNextStatuses($currentStatus)
+    {
+        $map = [
+            'pending' => ['confirmed', 'cancelled'],
+            'confirmed' => ['picked_up', 'shipping', 'cancelled'],
+            'picked_up' => ['shipping'],
+            'shipping' => ['completed'],
+            'completed' => [],
+            'cancelled' => [],
+        ];
+
+        return $map[(string) $currentStatus] ?? [];
+    }
+
+    public function canTransition($from, $to)
+    {
+        return in_array((string) $to, self::allowedNextStatuses((string) $from), true);
+    }
+
+    public function logStatusChange($orderId, $fromStatus, $toStatus, $actor = 'Hệ thống', $note = '')
+    {
+        $fromStatus = (string) $fromStatus;
+        $toStatus = (string) $toStatus;
+        if ($fromStatus === $toStatus) {
+            return;
+        }
+
+        $labels = self::statusLabels();
+        $fromLabel = $labels[$fromStatus] ?? $fromStatus;
+        $toLabel = $labels[$toStatus] ?? $toStatus;
+        $actor = trim((string) $actor) !== '' ? trim((string) $actor) : 'Hệ thống';
+        $message = '[' . date('d/m/Y H:i') . '] ' . $actor . ' đổi trạng thái: ' . $fromLabel . ' -> ' . $toLabel . '.';
+        $note = trim((string) $note);
+        if ($note !== '') {
+            $message .= ' Ghi chú: ' . $note;
+        }
+
+        $this->appendAdminNote((int) $orderId, $message);
+    }
+
     public function updateStatus($orderId, $status)
     {
         $allowed = ['pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled'];
@@ -263,6 +315,19 @@ class OrderModel extends BaseModel
             }
             if ($order['status'] === 'cancelled') {
                 throw new DomainException('Đơn hàng đã hủy không thể chuyển sang trạng thái khác.');
+            }
+            if (!$this->canTransition((string) $order['status'], $status)) {
+                $labels = self::statusLabels();
+                $fromLabel = $labels[$order['status']] ?? $order['status'];
+                $toLabel = $labels[$status] ?? $status;
+                $allowedNext = self::allowedNextStatuses((string) $order['status']);
+                if (!$allowedNext) {
+                    throw new DomainException('Đơn hàng ở trạng thái "' . $fromLabel . '" nên không thể chuyển tiếp.');
+                }
+                $allowedLabels = array_map(static function ($s) use ($labels) {
+                    return $labels[$s] ?? $s;
+                }, $allowedNext);
+                throw new DomainException('Không thể chuyển từ "' . $fromLabel . '" sang "' . $toLabel . '". Bước tiếp theo hợp lệ: ' . implode(', ', $allowedLabels) . '.');
             }
 
             $this->execute(
@@ -314,6 +379,16 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            try {
+                (new UserNotificationModel())->createForOrderStatus(
+                    (int) $orderId,
+                    (string) $order['status'],
+                    $status
+                );
+            } catch (Throwable $notificationException) {
+                error_log($notificationException->getMessage());
+            }
 
             return $order['status'];
         } catch (Throwable $exception) {
@@ -488,6 +563,34 @@ class OrderModel extends BaseModel
         )->fetchAll();
     }
 
+    /**
+     * Trả về danh sách ID đơn của khách có chứa sản phẩm khớp từ khóa.
+     * Dùng cho ô tìm kiếm ở trang "Đơn hàng của tôi".
+     */
+    public function getOrderIdsMatchingProduct($userId, $email, $keyword)
+    {
+        $keyword = trim((string) $keyword);
+        if ($keyword === '') {
+            return [];
+        }
+
+        // Thoát ký tự đại diện để người dùng không vô tình khớp tất cả.
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+
+        return array_map('intval', $this->execute(
+            "SELECT DISTINCT od.order_id
+             FROM order_details od
+             INNER JOIN orders o ON o.id = od.order_id
+             WHERE (o.user_id = :user_id OR (o.user_id IS NULL AND o.email = :email))
+               AND od.product_name LIKE :keyword",
+            [
+                'user_id' => (int) $userId,
+                'email' => (string) $email,
+                'keyword' => '%' . $escaped . '%',
+            ]
+        )->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     public function getDetailsForUser($orderId, $userId, $email = '')
     {
         return $this->execute(
@@ -503,6 +606,134 @@ class OrderModel extends BaseModel
                 'email' => (string) $email,
             ]
         )->fetchAll();
+    }
+
+    /**
+     * SELECT dùng chung cho tra cứu công khai (kèm thanh toán, trả hàng, số lượng).
+     */
+    private function lookupSelectSql()
+    {
+        return "SELECT o.id, o.customer_name, o.phone, o.email, o.city, o.district, o.ward, o.address,
+                       o.note, o.payment_method, o.shipping_method, o.shipping_carrier, o.tracking_code,
+                       o.shipping_fee, o.discount_amount, o.total_amount, o.status, o.created_at,
+                       c.code AS coupon_code,
+                       pp.status AS payment_status, pp.transaction_reference, pp.paid_at,
+                       rr.status AS return_status,
+                       (SELECT COUNT(*) FROM order_details od WHERE od.order_id = o.id) AS item_count,
+                       (SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od WHERE od.order_id = o.id) AS item_quantity
+                FROM orders o
+                LEFT JOIN coupons c ON c.id = o.coupon_id
+                LEFT JOIN payments pp ON pp.id = (
+                    SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+                )
+                LEFT JOIN (
+                    SELECT r.order_id, r.status
+                    FROM return_requests r
+                    INNER JOIN (
+                        SELECT order_id, MAX(id) AS latest_id
+                        FROM return_requests
+                        GROUP BY order_id
+                    ) latest ON latest.latest_id = r.id
+                ) rr ON rr.order_id = o.id";
+    }
+
+    /**
+     * Điều kiện khớp email (không phân biệt hoa thường) hoặc số điện thoại đã chuẩn hóa.
+     */
+    private function lookupContactCondition()
+    {
+        return "(
+                    LOWER(o.email) = LOWER(:email)
+                    OR REPLACE(REPLACE(REPLACE(o.phone, ' ', ''), '.', ''), '-', '')
+                       = REPLACE(REPLACE(REPLACE(:phone, ' ', ''), '.', ''), '-', '')
+                )";
+    }
+
+    /**
+     * Tra cứu công khai theo mã đơn + email/số điện thoại đã dùng khi đặt.
+     */
+    public function findForLookup($orderId, $contact)
+    {
+        $this->ensureReturnWorkflow();
+        $this->ensureTrackingColumns();
+
+        return $this->execute(
+            $this->lookupSelectSql()
+            . ' WHERE o.id = :order_id AND ' . $this->lookupContactCondition()
+            . ' LIMIT 1',
+            [
+                'order_id' => (int) $orderId,
+                'email' => trim((string) $contact),
+                'phone' => trim((string) $contact),
+            ]
+        )->fetch() ?: null;
+    }
+
+    /**
+     * Tra cứu công khai tất cả đơn hàng khớp email hoặc số điện thoại (không cần mã đơn).
+     */
+    public function findAllForLookup($contact, $limit = 100)
+    {
+        $this->ensureReturnWorkflow();
+        $this->ensureTrackingColumns();
+        $limit = max(1, min(200, (int) $limit));
+
+        return $this->execute(
+            $this->lookupSelectSql()
+            . ' WHERE ' . $this->lookupContactCondition()
+            . ' ORDER BY o.created_at DESC, o.id DESC LIMIT ' . $limit,
+            [
+                'email' => trim((string) $contact),
+                'phone' => trim((string) $contact),
+            ]
+        )->fetchAll();
+    }
+
+    public function getDetailsForLookup($orderId)
+    {
+        return $this->execute(
+            "SELECT od.product_id, od.product_name, od.unit_price, od.quantity,
+                    p.slug, p.cover_image
+             FROM order_details od
+             LEFT JOIN products p ON p.id = od.product_id
+             WHERE od.order_id = :order_id
+             ORDER BY od.id",
+            ['order_id' => (int) $orderId]
+        )->fetchAll();
+    }
+
+    /**
+     * Lấy sản phẩm của nhiều đơn trong một truy vấn, nhóm theo order_id.
+     *
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function getDetailsForOrders(array $orderIds)
+    {
+        $orderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds), static function ($id) {
+            return $id > 0;
+        })));
+
+        if (!$orderIds) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($orderIds), '?'));
+        $rows = $this->execute(
+            "SELECT od.order_id, od.product_id, od.product_name, od.unit_price, od.quantity,
+                    p.slug, p.cover_image
+             FROM order_details od
+             LEFT JOIN products p ON p.id = od.product_id
+             WHERE od.order_id IN ($placeholders)
+             ORDER BY od.order_id, od.id",
+            $orderIds
+        )->fetchAll();
+
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[(int) $row['order_id']][] = $row;
+        }
+
+        return $grouped;
     }
 
     public function cancelForUser($orderId, $userId, $email = '')
@@ -879,6 +1110,15 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            try {
+                (new UserNotificationModel())->createForReturnDecision(
+                    (int) $request['order_id'],
+                    (string) $status
+                );
+            } catch (Throwable $notificationException) {
+                error_log($notificationException->getMessage());
+            }
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -1025,6 +1265,14 @@ class OrderModel extends BaseModel
             }
 
             $this->pdo->commit();
+
+            if ($newlyPaid) {
+                try {
+                    (new UserNotificationModel())->createForPaymentSuccess((int) $orderId, (string) $reference);
+                } catch (Throwable $notificationException) {
+                    error_log($notificationException->getMessage());
+                }
+            }
 
             return $newlyPaid;
         } catch (Throwable $exception) {

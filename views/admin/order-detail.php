@@ -99,14 +99,64 @@ foreach ($items as $item) {
         <div class="admin-order-total"><span>Tổng cộng</span><strong><?= number_format((float) $order['total_amount'], 0, ',', '.') ?>₫</strong></div>
     </div>
 
+    <?php
+    $currentStatus = (string) ($order['status'] ?? 'pending');
+    $nextStatuses = OrderModel::allowedNextStatuses($currentStatus);
+    $quickActions = [
+        'confirmed' => ['label' => 'Xác nhận / Chờ lấy hàng', 'class' => 'btn-outline-primary'],
+        'picked_up' => ['label' => 'Đã lấy hàng', 'class' => 'btn-outline-info'],
+        'shipping' => ['label' => 'Bắt đầu giao hàng', 'class' => 'btn-primary'],
+        'completed' => ['label' => 'Hoàn tất giao hàng', 'class' => 'btn-success'],
+        'cancelled' => ['label' => 'Hủy đơn', 'class' => 'btn-outline-danger'],
+    ];
+    ?>
+
     <form class="admin-order-status-form" method="post" action="<?= e(url('admin/orders/edit?id=' . (int) $order['id'])) ?>">
         <?= csrf_field() ?>
+
+        <?php if ($nextStatuses): ?>
+            <div class="admin-order-box" style="margin-bottom:16px;">
+                <h3>Bước xử lý tiếp theo</h3>
+                <p style="margin:0 0 12px;color:#666;">
+                    Trạng thái hiện tại: <strong><?= e($statusLabels[$currentStatus] ?? $currentStatus) ?></strong>.
+                    Chọn bước tiếp theo phù hợp để tránh nhầm luồng xử lý.
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <?php foreach ($nextStatuses as $nextStatus): ?>
+                        <?php $action = $quickActions[$nextStatus] ?? ['label' => ($statusLabels[$nextStatus] ?? $nextStatus), 'class' => 'btn-outline-secondary']; ?>
+                        <button
+                            class="btn <?= e($action['class']) ?>"
+                            type="submit"
+                            name="quick_status"
+                            value="<?= e($nextStatus) ?>"
+                            <?= $nextStatus === 'cancelled' ? 'data-confirm="Bạn chắc chắn muốn hủy đơn hàng này?"' : '' ?>
+                        ><?= e($action['label']) ?></button>
+                    <?php endforeach; ?>
+                </div>
+                <?php if (in_array('shipping', $nextStatuses, true) || in_array('picked_up', $nextStatuses, true)): ?>
+                    <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: khi chuyển sang “Đã lấy hàng/Đang giao”, cần nhập đơn vị vận chuyển hoặc mã vận đơn.</p>
+                <?php endif; ?>
+                <?php if (in_array('completed', $nextStatuses, true) && $paymentMethod === 'cod' && $paymentStatus !== 'paid'): ?>
+                    <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: đơn COD chưa ghi nhận thanh toán. Khi hoàn tất, hệ thống sẽ tự đánh dấu đã thanh toán.</p>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="admin-order-box" style="margin-bottom:16px;">
+                <h3>Trạng thái đơn hàng</h3>
+                <p style="margin:0;color:#666;">Đơn đang ở trạng thái <strong><?= e($statusLabels[$currentStatus] ?? $currentStatus) ?></strong>, không có bước chuyển tiếp.</p>
+            </div>
+        <?php endif; ?>
+
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="form-label" for="order-status">Trạng thái đơn hàng</label>
                 <select class="form-select" id="order-status" name="status">
-                    <?php foreach ($statusLabels as $value => $label): ?><option value="<?= e($value) ?>" <?= $order['status'] === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                    <option value="<?= e($currentStatus) ?>" selected><?= e($statusLabels[$currentStatus] ?? $currentStatus) ?> (hiện tại)</option>
+                    <?php foreach ($nextStatuses as $value): ?>
+                        <option value="<?= e($value) ?>"><?= e($statusLabels[$value] ?? $value) ?></option>
+                    <?php endforeach; ?>
                 </select>
+                <small class="text-muted">Chỉ hiển thị các bước hợp lệ tiếp theo.</small>
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="shipping-carrier">Đơn vị vận chuyển</label>
@@ -121,7 +171,7 @@ foreach ($items as $item) {
                 <textarea class="form-control" id="admin-note" name="admin_note" rows="3" placeholder="Ghi chú đối soát, xác nhận chuyển khoản, lưu ý xử lý..."><?= e($order['admin_note'] ?? '') ?></textarea>
             </div>
         </div>
-        <div class="mt-3">
+        <div class="mt-3 d-flex gap-2">
             <button class="btn btn-primary" type="submit">Lưu cập nhật</button>
         </div>
     </form>

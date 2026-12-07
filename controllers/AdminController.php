@@ -122,13 +122,43 @@ class AdminController extends BaseController
                     $this->requirePost();
                     if ($key === 'orders' && $task === 'edit') {
                         $orderModel = new OrderModel();
-                        $previousStatus = $orderModel->updateStatus($id, request_string($_POST, 'status'));
-                        $orderModel->updateTracking(
-                            $id,
-                            limit_text(trim(request_string($_POST, 'shipping_carrier')), 100),
-                            limit_text(trim(request_string($_POST, 'tracking_code')), 120),
-                            request_string($_POST, 'admin_note')
-                        );
+                        $status = trim(request_string($_POST, 'quick_status'));
+                        if ($status === '') {
+                            $status = request_string($_POST, 'status');
+                        }
+
+                        $hasTrackingFields = array_key_exists('shipping_carrier', $_POST)
+                            || array_key_exists('tracking_code', $_POST)
+                            || array_key_exists('admin_note', $_POST);
+                        $carrier = limit_text(trim(request_string($_POST, 'shipping_carrier')), 100);
+                        $trackingCode = limit_text(trim(request_string($_POST, 'tracking_code')), 120);
+                        $adminNote = request_string($_POST, 'admin_note');
+
+                        if ($hasTrackingFields && $status !== '') {
+                            $current = $orderModel->getForPayment((int) $id);
+                            $currentStatus = (string) ($current['status'] ?? '');
+                            $needsShippingInfo = in_array($status, ['picked_up', 'shipping'], true) && $currentStatus !== $status;
+                            if ($needsShippingInfo && $carrier === '' && $trackingCode === '') {
+                                throw new DomainException('Vui lòng nhập đơn vị vận chuyển hoặc mã vận đơn trước khi chuyển sang trạng thái giao hàng.');
+                            }
+                            if ($status === 'completed' && $currentStatus !== $status) {
+                                $paymentStatus = (string) ($current['payment_status'] ?? 'pending');
+                                $paymentMethod = (string) ($current['payment_method'] ?? '');
+                                if ($paymentMethod === 'cod' && $paymentStatus !== 'paid') {
+                                    // Cho phép hoàn tất COD nhưng nhắc rõ qua ghi chú tự động; thanh toán sẽ được đánh dấu ở updateStatus/luồng xác nhận.
+                                }
+                            }
+                        }
+
+                        $previousStatus = $orderModel->updateStatus($id, $status);
+
+                        if ($hasTrackingFields) {
+                            $orderModel->updateTracking($id, $carrier, $trackingCode, $adminNote);
+                        }
+
+                        $actor = (string) ($_SESSION['user']['name'] ?? 'Admin');
+                        $orderModel->logStatusChange((int) $id, (string) $previousStatus, $status, $actor);
+
                         try {
                             MailService::orderStatusChanged((int) $id, $previousStatus);
                         } catch (Throwable $mailException) {

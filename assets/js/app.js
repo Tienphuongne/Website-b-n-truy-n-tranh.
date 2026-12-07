@@ -102,9 +102,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    document.querySelectorAll('form[data-confirm], form button[data-confirm], form input[data-confirm]').forEach(function (el) {
+        var form = el.tagName === 'FORM' ? el : el.form;
+        if (!form || form.dataset.confirmBound === '1') return;
+        form.dataset.confirmBound = '1';
         form.addEventListener('submit', function (event) {
-            if (!window.confirm(form.getAttribute('data-confirm'))) event.preventDefault();
+            var submitter = event.submitter;
+            var message = submitter && submitter.getAttribute('data-confirm');
+            if (!message) {
+                message = form.getAttribute('data-confirm');
+            }
+            if (message && !window.confirm(message)) event.preventDefault();
         });
     });
 
