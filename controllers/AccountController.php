@@ -25,6 +25,8 @@ class AccountController extends BaseController
         $addresses = [];
         $editingAddress = null;
         $activeNotifications = [];
+        $userNotifications = [];
+        $unreadNotificationCount = 0;
         $databaseError = null;
         $orderStatusFilter = (string) ($_GET['status'] ?? 'pending');
 
@@ -59,6 +61,17 @@ class AccountController extends BaseController
                 'address' => '',
             ];
             $databaseError = $this->reportDatabaseFailure($exception);
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 'mark_notifications_read') {
+            $this->requirePost();
+            try {
+                (new UserNotificationModel())->markAllRead($userId);
+                flash('success', 'Đã đánh dấu tất cả thông báo là đã đọc.');
+            } catch (PDOException | RuntimeException $exception) {
+                flash('danger', $this->reportDatabaseFailure($exception));
+            }
+            redirect('account?tab=notifications');
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -332,6 +345,14 @@ class AccountController extends BaseController
         } catch (PDOException | RuntimeException $exception) {
             error_log($exception->getMessage());
             $databaseError = 'Chưa thể tải lịch sử đơn hàng.';
+        }
+
+        try {
+            $notificationModel = new UserNotificationModel();
+            $userNotifications = $notificationModel->listForUser($userId, 30);
+            $unreadNotificationCount = $notificationModel->unreadCount($userId);
+        } catch (PDOException | RuntimeException $exception) {
+            error_log($exception->getMessage());
         }
 
         $title = 'Tài khoản của tôi';

@@ -5,7 +5,7 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 ## Chạy dự án
 
 1. Cấu hình Apache để thư mục dự án là document root và bật `mod_rewrite`/AllowOverride để dùng `.htaccess`.
-2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql` và `20261203_online_payment_cart_search.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
+2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql`, `20261203_online_payment_cart_search.sql` và `20261206_add_user_notifications.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
 3. Mỗi máy tạo file `.env` riêng bằng cách sao chép `.env.example` (PowerShell: `Copy-Item .env.example .env`), rồi cấu hình biến môi trường cho tiến trình PHP:
 
    ```text
@@ -76,7 +76,7 @@ DB_NAME=manga_house
 
 ## Các route
 
-Các URL thân thiện như `/products`, `/truyen/{slug}`, `/cart`, `/checkout`, `/account`, `/admin` được rewrite về `index.php`. URL cũ `/product/detail/{id}` vẫn hoạt động để không làm hỏng link đã chia sẻ. Có thể truy cập qua query `?action=products` nếu môi trường không bật rewrite. `sitemap.xml` và `robots.txt` được tạo động từ dữ liệu sản phẩm.
+Các URL thân thiện như `/products`, `/truyen/{slug}`, `/order-lookup`, `/my-orders`, `/cart`, `/checkout`, `/account`, `/admin` được rewrite về `index.php`. URL cũ `/product/detail/{id}` vẫn hoạt động để không làm hỏng link đã chia sẻ. Có thể truy cập qua query `?action=products` nếu môi trường không bật rewrite. `sitemap.xml` và `robots.txt` được tạo động từ dữ liệu sản phẩm.
 
 Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF token; mật khẩu được lưu bằng `password_hash()`.
 
@@ -107,6 +107,9 @@ Các chức năng cửa hàng chính:
 - Tìm kiếm theo tên truyện, tác giả, nhà xuất bản hoặc mô tả; lọc theo danh mục, thể loại, tác giả, khoảng giá và tình trạng còn hàng.
 - Sắp xếp theo mới nhất, bán chạy, đánh giá cao hoặc giá; phân trang và hiển thị chip bộ lọc đang áp dụng.
 - Trang chi tiết liên kết tới danh mục/tác giả/thể loại, hiển thị điểm đánh giá và gợi ý truyện liên quan theo danh mục, tác giả hoặc thể loại.
+- Tra cứu đơn hàng công khai tại `/order-lookup`: chỉ cần email hoặc số điện thoại đã dùng khi đặt hàng là xem được tất cả đơn (mã đơn là tuỳ chọn, nhập vào để xem riêng một đơn), kèm tiến trình giao hàng, sản phẩm, phí và trạng thái thanh toán mà không cần đăng nhập.
+- Trang **Đơn hàng của tôi** tại `/my-orders` (chỉ khách đã đăng nhập): danh sách đơn gọn theo thẻ, lọc theo trạng thái, tìm theo mã đơn/mã vận đơn/tên truyện, phân trang và mở chi tiết từng đơn kèm nút quản lý (hủy/trả/đánh giá) ở trang tài khoản.
+- Thông báo cá nhân trong trang tài khoản (tab **Thông báo đơn hàng**): tự động ghi nhận khi đơn đổi trạng thái, khi thanh toán thành công hoặc khi yêu cầu trả hàng được duyệt/từ chối; số chưa đọc hiển thị trên chuông ở header và có nút đánh dấu đã đọc.
 
 Các chức năng quản trị chính:
 

@@ -401,7 +401,34 @@
             <?php elseif ($tab === 'notifications'): ?>
                 <div class="account-section-head">
                     <div><h2>Thông báo đơn hàng</h2><p>Cập nhật mới nhất về trạng thái đơn hàng của bạn.</p></div>
+                    <?php if (!empty($unreadNotificationCount)): ?>
+                        <form method="post" action="<?= e(url('account?tab=notifications')) ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="form_type" value="mark_notifications_read">
+                            <button class="btn btn-outline-secondary btn-sm" type="submit">Đánh dấu đã đọc (<?= (int) $unreadNotificationCount ?>)</button>
+                        </form>
+                    <?php endif; ?>
                 </div>
+                <?php if (!empty($userNotifications)): ?>
+                    <div class="account-notification-list">
+                        <?php foreach ($userNotifications as $userNotification): ?>
+                            <?php
+                            $notificationLink = (string) ($userNotification['link_url'] ?? '');
+                            $isUnread = (int) ($userNotification['is_read'] ?? 0) === 0;
+                            $notificationDate = !empty($userNotification['created_at']) ? date('d/m/Y H:i', strtotime((string) $userNotification['created_at'])) : '';
+                            ?>
+                            <article class="account-notification-item <?= $isUnread ? 'is-unread' : '' ?>">
+                                <span class="account-notification-dot <?= $isUnread ? 'is-unread' : '' ?>" aria-hidden="true"></span>
+                                <div>
+                                    <strong><?= e($userNotification['title']) ?><?php if ($isUnread): ?> <span class="notification-new-badge">Mới</span><?php endif; ?></strong>
+                                    <?php if (!empty($userNotification['message'])): ?><p><?= e($userNotification['message']) ?></p><?php endif; ?>
+                                    <?php if ($notificationDate !== ''): ?><p class="notification-time"><?= e($notificationDate) ?></p><?php endif; ?>
+                                </div>
+                                <?php if ($notificationLink !== ''): ?><a href="<?= e($notificationLink) ?>">Xem</a><?php endif; ?>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
                 <?php if (!empty($activeNotifications)): ?>
                     <div class="account-banner-list">
                         <?php foreach ($activeNotifications as $notification): ?>
@@ -453,7 +480,7 @@
                             </article>
                         <?php endforeach; ?>
                     </div>
-                <?php else: ?>
+                <?php elseif (empty($userNotifications) && empty($activeNotifications)): ?>
                     <div class="muted-panel">Chưa có thông báo đơn hàng nào.</div>
                 <?php endif; ?>
             <?php elseif ($tab === 'promotions'): ?>

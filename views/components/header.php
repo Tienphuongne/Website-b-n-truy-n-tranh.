@@ -1,13 +1,20 @@
 <?php
 $cartCount = cart_total_quantity();
 $headerNotifications = [];
+$unreadUserNotifications = 0;
 if (!empty($_SESSION['user'])) {
     try {
         $headerNotifications = (new NotificationModel())->listActive();
     } catch (PDOException | RuntimeException $exception) {
         error_log($exception->getMessage());
     }
+    try {
+        $unreadUserNotifications = (new UserNotificationModel())->unreadCount((int) $_SESSION['user']['id']);
+    } catch (PDOException | RuntimeException $exception) {
+        error_log($exception->getMessage());
+    }
 }
+$notificationBadge = $unreadUserNotifications > 0 ? $unreadUserNotifications : count($headerNotifications);
 ?>
 <header class="site-header">
     <div class="container header-main">
@@ -27,7 +34,7 @@ if (!empty($_SESSION['user'])) {
             <?php if (!empty($_SESSION['user'])): ?>
                 <a class="account-link notification-link" href="<?= e(url('account?tab=notifications')) ?>" title="Thông báo đơn hàng" aria-label="Thông báo đơn hàng">
                     <span class="header-icon">🔔</span>
-                    <?php if ($headerNotifications): ?><b class="notification-count"><?= count($headerNotifications) ?></b><?php endif; ?>
+                    <?php if ($notificationBadge > 0): ?><b class="notification-count"><?= (int) $notificationBadge ?></b><?php endif; ?>
                 </a>
                 <a class="account-link wishlist-link" href="<?= e(url('account?tab=wishlist')) ?>" title="Truyện yêu thích"><span class="header-icon">♥</span><b class="wishlist-count"><?= count(wishlist_ids()) ?></b></a>
                 <a class="account-link" href="<?= e(url('account')) ?>"><span class="header-icon">♙</span><span><?= e($_SESSION['user']['name']) ?></span></a>
@@ -46,6 +53,10 @@ if (!empty($_SESSION['user'])) {
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="<?= e(url('')) ?>">Trang chủ</a></li>
                     <li class="nav-item"><a class="nav-link" href="<?= e(url('products')) ?>">Truyện tranh</a></li>
+                    <li class="nav-item"><a class="nav-link" href="<?= e(url('order-lookup')) ?>">Tra cứu đơn</a></li>
+                    <?php if (!empty($_SESSION['user'])): ?>
+                        <li class="nav-item"><a class="nav-link" href="<?= e(url('my-orders')) ?>">Đơn của tôi</a></li>
+                    <?php endif; ?>
                     <li class="nav-item"><a class="nav-link" href="<?= e(url('about')) ?>">Giới thiệu</a></li>
                     <li class="nav-item"><a class="nav-link" href="<?= e(url('contact')) ?>">Liên hệ</a></li>
                 </ul>
