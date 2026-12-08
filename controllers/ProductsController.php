@@ -92,16 +92,18 @@ class ProductsController extends BaseController
 
         try {
             $model = new ProductModel();
-            if ($id) {
-                $product = $model->find($id);
+            if ($id || $slug !== '') {
+                $product = $model->findBySlugOrId($id ?: $slug);
                 if ($product) {
-                    $genres = $model->getGenres($id);
-                    $images = $model->getImages($id);
-                    $related = $model->getRelated($id, $product['category_id'], $product['author_id']);
+                    $productId = (int) $product['id'];
+                    $genres = $model->getGenres($productId);
+                    $images = $model->getImages($productId);
+                    $related = $model->getRelated($productId, $product['category_id'], $product['author_id']);
+                    $this->recordRecentlyViewed($productId);
                     $reviewModel = new ReviewModel();
-                    $reviews = $reviewModel->getApprovedForProduct($id);
+                    $reviews = $reviewModel->getApprovedForProduct($productId);
                     if (!empty($_SESSION['user']['id'])) {
-                        $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $id);
+                        $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $productId);
                     }
                 }
             }
