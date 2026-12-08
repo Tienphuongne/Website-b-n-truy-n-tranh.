@@ -227,8 +227,9 @@ if (!function_exists('product_image_url')) {
             return $coverImage;
         }
 
-        $appendVersion = static function ($url) {
-            return str_contains($url, '?') ? $url . '&v=2' : $url . '?v=2';
+        $appendVersion = static function ($url, $filePath = null) {
+            $version = ($filePath && is_file($filePath)) ? (string) filemtime($filePath) : '2';
+            return str_contains($url, '?') ? $url . '&v=' . $version : $url . '?v=' . $version;
         };
         $encodePath = static function ($path) {
             $path = str_replace('\\', '/', $path);
@@ -240,7 +241,7 @@ if (!function_exists('product_image_url')) {
         if (str_starts_with($normalized, 'assets/')) {
             $localPath = PATH_ROOT . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
             if (is_file($localPath)) {
-                return $appendVersion(BASE_URL . $encodePath($normalized));
+                return $appendVersion(BASE_URL . $encodePath($normalized), $localPath);
             }
             return '';
         }
@@ -248,7 +249,7 @@ if (!function_exists('product_image_url')) {
         $relative = ltrim($normalized, '/');
         $localPath = PATH_ASSETS_UPLOADS . str_replace('/', DIRECTORY_SEPARATOR, $relative);
         if (is_file($localPath)) {
-            return $appendVersion(BASE_ASSETS_UPLOADS . $encodePath($relative));
+            return $appendVersion(BASE_ASSETS_UPLOADS . $encodePath($relative), $localPath);
         }
 
         return '';
