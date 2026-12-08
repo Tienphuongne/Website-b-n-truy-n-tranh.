@@ -188,6 +188,8 @@ class AdminModel extends BaseModel
             $statusCounts[(string) $row['status']] = (int) $row['total'];
         }
 
+        $orderModel = new OrderModel();
+
         return [
             'products' => (int) $this->execute('SELECT COUNT(*) FROM products')->fetchColumn(),
             'orders' => (int) $this->execute('SELECT COUNT(*) FROM orders')->fetchColumn(),
@@ -209,6 +211,8 @@ class AdminModel extends BaseModel
                    AND o.status <> 'cancelled'
                    AND p.status <> 'paid'"
             )->fetchColumn(),
+            'overdue_count' => $orderModel->countOverdueOrders(),
+            'overdue_orders' => $orderModel->getOverdueOrders(8),
             'recent_orders' => $this->execute(
                 'SELECT id, customer_name, total_amount, status, created_at
                  FROM orders ORDER BY created_at DESC LIMIT 8'
@@ -327,8 +331,9 @@ class AdminModel extends BaseModel
 
     public function getOrderDetail($orderId)
     {
-        (new OrderModel())->ensureTrackingColumns();
-        (new OrderModel())->ensureAdminNoteColumn();
+        $orderModel = new OrderModel();
+        $orderModel->ensureTrackingColumns();
+        $orderModel->ensureAdminNoteColumn();
         $order = $this->execute(
             "SELECT o.*, c.code AS coupon_code,
                     p.status AS payment_status, p.transaction_reference, p.paid_at
@@ -352,7 +357,8 @@ class AdminModel extends BaseModel
                  FROM order_details WHERE order_id = :order_id ORDER BY id',
                 ['order_id' => (int) $orderId]
             )->fetchAll(),
-            'history' => (new OrderModel())->getStatusHistory((int) $orderId),
+            'history' => $orderModel->getStatusHistory((int) $orderId),
+            'overdue' => $orderModel->getOverdueInfo((int) $orderId),
         ];
     }
 

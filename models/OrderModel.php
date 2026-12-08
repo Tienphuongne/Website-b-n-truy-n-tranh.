@@ -250,6 +250,119 @@ class OrderModel extends BaseModel
         ];
     }
 
+    /**
+     * Số giờ tối đa một đơn được phép dừng ở mỗi trạng thái trước khi
+     * được xem là quá hạn xử lý. Đơn hoàn tất/đã hủy không tính.
+     */
+    public const OVERDUE_HOURS = [
+        'pending' => 24,
+        'confirmed' => 48,
+        'picked_up' => 24,
+        'shipping' => 72,
+    ];
+
+    public static function overdueThresholdHours($status)
+    {
+        return self::OVERDUE_HOURS[(string) $status] ?? null;
+    }
+
+    /**
+     * Kiểm tra một đơn có đang quá hạn ở trạng thái hiện tại hay không.
+     * Dùng thời gian của MySQL để tránh lệch múi giờ với PHP.
+     *
+     * @return array{threshold:int, hours:int}|null
+     */
+    public function getOverdueInfo($orderId)
+    {
+        (new OrderStatusHistoryModel())->ensureTable();
+        $where = $this->overdueWhereSql();
+        if ($where === '') {
+            return null;
+        }
+
+        $row = $this->execute(
+            "SELECT o.status,
+                    TIMESTAMPDIFF(HOUR, COALESCE(h.last_at, o.created_at), NOW()) AS hours_in_status
+             FROM orders o
+             " . $this->overdueJoinSql() . "
+             WHERE o.id = :id AND (" . $where . ")
+             LIMIT 1",
+            ['id' => (int) $orderId]
+        )->fetch();
+        if (!$row) {
+            return null;
+        }
+
+        return [
+            'threshold' => (int) self::overdueThresholdHours($row['status']),
+            'hours' => (int) $row['hours_in_status'],
+        ];
+    }
+
+    private function overdueJoinSql()
+    {
+        return "LEFT JOIN (
+                    SELECT order_id, MAX(created_at) AS last_at
+                    FROM order_status_history
+                    GROUP BY order_id
+                ) h ON h.order_id = o.id";
+    }
+
+    private function overdueWhereSql()
+    {
+        $conditions = [];
+        foreach (self::OVERDUE_HOURS as $status => $hours) {
+            $conditions[] = '(o.status = ' . $this->pdo->quote($status)
+                . ' AND COALESCE(h.last_at, o.created_at) <= DATE_SUB(NOW(), INTERVAL '
+                . (int) $hours . ' HOUR))';
+        }
+
+        return implode(' OR ', $conditions);
+    }
+
+    /**
+     * Danh sách đơn đang quá hạn ở trạng thái hiện tại, cũ nhất trước.
+     * Mốc thời gian lấy từ lần đổi trạng thái gần nhất, fallback ngày tạo đơn.
+     */
+    public function getOverdueOrders($limit = 100)
+    {
+        (new OrderStatusHistoryModel())->ensureTable();
+        $limit = max(1, min(500, (int) $limit));
+        $where = $this->overdueWhereSql();
+        if ($where === '') {
+            return [];
+        }
+
+        return $this->execute(
+            "SELECT o.id, o.customer_name, o.total_amount, o.payment_method,
+                    COALESCE(p.status, 'pending') AS payment_status,
+                    o.status, o.created_at,
+                    COALESCE(h.last_at, o.created_at) AS status_since,
+                    TIMESTAMPDIFF(HOUR, COALESCE(h.last_at, o.created_at), NOW()) AS hours_in_status
+             FROM orders o
+             " . $this->overdueJoinSql() . "
+             LEFT JOIN payments p ON p.id = (
+                 SELECT MAX(p2.id) FROM payments p2 WHERE p2.order_id = o.id
+             )
+             WHERE " . $where . "
+             ORDER BY status_since ASC, o.id ASC
+             LIMIT " . $limit
+        )->fetchAll();
+    }
+
+    public function countOverdueOrders()
+    {
+        (new OrderStatusHistoryModel())->ensureTable();
+        $where = $this->overdueWhereSql();
+        if ($where === '') {
+            return 0;
+        }
+
+        return (int) $this->execute(
+            "SELECT COUNT(*) FROM orders o " . $this->overdueJoinSql() . " WHERE " . $where
+        )->fetchColumn();
+    }
+
     public static function allowedNextStatuses($currentStatus)
     {
         $map = [

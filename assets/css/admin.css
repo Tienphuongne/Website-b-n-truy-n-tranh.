@@ -890,3 +890,71 @@
         transform: none;
     }
 }
+
+/* ---------- Cảnh báo đơn quá hạn ---------- */
+.admin-body .admin-overdue-panel .admin-panel-heading h2::before {
+    background: linear-gradient(180deg, #d64545, #f07a6a);
+}
+
+.admin-body .admin-overdue-list {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.admin-body .admin-overdue-list li {
+    align-items: center;
+    background: #fff6f5;
+    border: 1px solid #f6d8d5;
+    border-radius: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 12px;
+    gap: 6px 14px;
+    justify-content: space-between;
+    padding: 8px 12px;
+}
+
+.admin-body .admin-overdue-list a {
+    color: #a32828;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.admin-body .admin-overdue-list a:hover {
+    text-decoration: underline;
+}
+
+.admin-body .admin-overdue-list span {
+    color: #8a5a5a;
+    font-size: 11px;
+}
+
+.admin-body .admin-order-overdue > td {
+    background: #fff8f7;
+}
+
+.admin-body .admin-order-overdue:hover > td {
+    background: #fff1ef;
+}
+
+.admin-body .admin-overdue-badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.admin-body .admin-overdue-alert {
+    background: #fff6f5;
+    border: 1px solid #f3c9c6;
+    border-left: 4px solid #d64545;
+    border-radius: 10px;
+    color: #8a2e2e;
+    font-size: 12px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+}

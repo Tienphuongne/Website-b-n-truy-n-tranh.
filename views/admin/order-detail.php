@@ -10,6 +10,7 @@ $statusLabels = [
     'completed' => 'Hoàn tất',
     'cancelled' => 'Đã hủy',
 ];
+$overdue = $detail['overdue'] ?? null;
 $paymentLabels = [
     'cod' => 'Thanh toán khi nhận hàng (COD)',
     'bank_transfer' => 'Chuyển khoản ngân hàng qua mã QR',
@@ -35,6 +36,14 @@ foreach ($items as $item) {
 ?>
 <section class="admin-panel">
     <div class="admin-panel-heading"><div><h2>Đơn hàng #<?= (int) $order['id'] ?></h2><p>Đặt lúc <?= e($order['created_at']) ?></p></div><a href="<?= e(url('admin/orders')) ?>">← Danh sách đơn hàng</a></div>
+
+    <?php if ($overdue): ?>
+        <div class="admin-overdue-alert">
+            <strong>Đơn đang quá hạn xử lý.</strong>
+            Đã ở trạng thái “<?= e($statusLabels[$order['status']] ?? $order['status']) ?>”
+            <?= (int) $overdue['hours'] ?> giờ (ngưỡng <?= (int) $overdue['threshold'] ?> giờ).
+        </div>
+    <?php endif; ?>
 
     <div class="admin-order-grid">
         <div class="admin-order-box">

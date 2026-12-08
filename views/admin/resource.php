@@ -109,6 +109,9 @@ $formatPercent = static function ($value) {
 };
 $orderPaymentFilter = trim((string) ($_GET['payment_filter'] ?? ''));
 $paymentCounts = $resource['payment_counts'] ?? [];
+$orderOverdueMap = $orderOverdueMap ?? [];
+$orderOverdueActive = ($_GET['overdue'] ?? '') === '1';
+$orderOverdueCount = (int) ($resource['overdue_count'] ?? 0);
 ?>
 <section class="admin-panel">
     <div class="admin-panel-heading"><div><h2><?= e($resource['title'] ?? 'Danh sách') ?></h2><p><?= $resourceKey === 'reviews' ? 'Đánh giá chờ duyệt được ưu tiên hiển thị. Chọn "Duyệt" để duyệt hoặc từ chối nhận xét.' : 'Danh sách dữ liệu hiện có trong cửa hàng.' ?></p></div>
@@ -121,13 +124,14 @@ $paymentCounts = $resource['payment_counts'] ?? [];
             <a class="btn btn-sm <?= $orderPaymentFilter === 'pending_transfer' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=pending_transfer')) ?>">Chờ xác nhận chuyển khoản (<?= (int) ($paymentCounts['pending_transfer'] ?? 0) ?>)</a>
             <a class="btn btn-sm <?= $orderPaymentFilter === 'unpaid' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=unpaid')) ?>">Chưa thanh toán (<?= (int) ($paymentCounts['unpaid'] ?? 0) ?>)</a>
             <a class="btn btn-sm <?= $orderPaymentFilter === 'paid' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('admin/orders?payment_filter=paid')) ?>">Đã thanh toán (<?= (int) ($paymentCounts['paid'] ?? 0) ?>)</a>
+            <a class="btn btn-sm <?= $orderOverdueActive ? 'btn-danger' : 'btn-outline-danger' ?>" href="<?= e(url('admin/orders?overdue=1')) ?>">Quá hạn xử lý (<?= $orderOverdueCount ?>)</a>
         </div>
     <?php endif; ?>
 
     <div class="admin-list-search"><input type="search" class="form-control" placeholder="Tìm trong danh sách..." data-admin-search><span><?= count($resource['rows'] ?? []) ?> bản ghi</span></div>
     <?php if (!empty($resource['rows'])): ?>
         <div class="table-responsive"><table class="table align-middle"><thead><tr><?php foreach (array_keys($resource['rows'][0]) as $column): ?><th><?= e($columnLabels[$column] ?? $column) ?></th><?php endforeach; ?><th>Thao tác</th></tr></thead><tbody>
-            <?php foreach ($resource['rows'] as $row): ?><tr><?php foreach ($row as $column => $value): ?><td><?php
+            <?php foreach ($resource['rows'] as $row): ?><tr<?= isset($orderOverdueMap[(int) $row['id']]) ? ' class="admin-order-overdue"' : '' ?>><?php foreach ($row as $column => $value): ?><td><?php
                 if ($resourceKey === 'coupons' && $column === 'available_count' && $value === null) {
                     $displayValue = 'Không giới hạn';
                 } elseif ($value === null) {
@@ -139,7 +143,11 @@ $paymentCounts = $resource['payment_counts'] ?? [];
                 } else {
                     $displayValue = $valueLabels[$resourceKey][$column][(string) $value] ?? $value;
                 }
-                if ($resourceKey === 'orders' && $column === 'payment_status') {
+                if ($resourceKey === 'orders' && $column === 'status' && isset($orderOverdueMap[(int) $row['id']])) {
+                    $overdueInfo = $orderOverdueMap[(int) $row['id']];
+                    echo e($displayValue);
+                    echo ' <span class="badge text-bg-danger admin-overdue-badge" title="' . e('Quá hạn: đã quá ' . (int) $overdueInfo['threshold'] . ' giờ ở trạng thái này.') . '">Quá hạn ' . (int) $overdueInfo['hours_in_status'] . 'h</span>';
+                } elseif ($resourceKey === 'orders' && $column === 'payment_status') {
                     $status = (string) ($value ?? 'pending');
                     $color = $status === 'paid' ? '#1f8f5f' : ($status === 'failed' ? '#d64545' : '#b26a00');
                     echo '<span style="font-weight:700;color:' . $color . ';">' . e($displayValue) . '</span>';
@@ -161,6 +169,6 @@ $paymentCounts = $resource['payment_counts'] ?? [];
                 <?php endif; ?>
             </td></tr><?php endforeach; ?>
         </tbody></table></div>
-        <p class="small text-muted mb-0">Đang hiển thị tối đa 100 bản ghi gần nhất.</p>
+        <p class="small text-muted mb-0"><?= $resourceKey === 'orders' && $orderOverdueActive ? 'Đang hiển thị toàn bộ đơn quá hạn (tối đa 500 bản ghi).' : 'Đang hiển thị tối đa 100 bản ghi gần nhất.' ?></p>
     <?php else: ?><div class="empty-state compact-empty"><div class="empty-icon">📭</div><h3>Chưa có dữ liệu</h3><p>Dữ liệu mục này sẽ xuất hiện tại đây sau khi được thêm vào hệ thống.</p></div><?php endif; ?>
 </section>

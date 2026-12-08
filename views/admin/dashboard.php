@@ -28,6 +28,37 @@
         </div>
     <?php endif; ?>
 
+    <?php
+    $overdueOrders = $metrics['overdue_orders'] ?? [];
+    $overdueCount = (int) ($metrics['overdue_count'] ?? 0);
+    ?>
+    <?php if ($overdueCount > 0): ?>
+        <div class="admin-panel admin-overdue-panel" style="margin-bottom:16px;border-left:4px solid #d64545;">
+            <div class="admin-panel-heading" style="margin-bottom:12px;align-items:center;gap:12px;">
+                <div>
+                    <h2 style="margin-bottom:4px;">Đơn quá hạn xử lý</h2>
+                    <p class="mb-0 text-muted">Có <strong><?= number_format($overdueCount) ?></strong> đơn đang dừng quá lâu ở trạng thái hiện tại và cần được xử lý.</p>
+                </div>
+                <a class="btn btn-danger btn-sm" href="<?= e(url('admin/orders?overdue=1')) ?>">Xem đơn quá hạn</a>
+            </div>
+            <?php if ($overdueOrders): ?>
+                <ul class="admin-overdue-list">
+                    <?php foreach ($overdueOrders as $overdueOrder): ?>
+                        <li>
+                            <a href="<?= e(url('admin/orders/detail?id=' . (int) $overdueOrder['id'])) ?>">
+                                #<?= (int) $overdueOrder['id'] ?> · <?= e($overdueOrder['customer_name']) ?>
+                            </a>
+                            <span>
+                                <?= e($statusLabels[$overdueOrder['status']] ?? $overdueOrder['status']) ?>
+                                · quá <?= (int) $overdueOrder['hours_in_status'] ?>h
+                            </span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <div class="admin-metric-grid">
         <article class="admin-metric"><span>Sản phẩm</span><strong><?= number_format($metrics['products']) ?></strong><small>Trong cửa hàng</small></article>
         <article class="admin-metric"><span>Đơn hàng</span><strong><?= number_format($metrics['orders']) ?></strong><small>Tất cả trạng thái</small></article>

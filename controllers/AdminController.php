@@ -33,6 +33,8 @@ class AdminController extends BaseController
         $databaseError = null;
         $detail = null;
         $report = null;
+        $orderOverdueMap = [];
+        $orderOverdueCount = 0;
 
         try {
             $model = new AdminModel();
@@ -228,6 +230,28 @@ class AdminController extends BaseController
                 $resource['rows'] = array_values(array_filter($resource['rows'], static function ($r) {
                     return ($r['payment_status'] ?? 'pending') !== 'paid';
                 }));
+            }
+
+            $orderModel = new OrderModel();
+            foreach ($orderModel->getOverdueOrders(500) as $overdueRow) {
+                $overdueRow['threshold'] = (int) OrderModel::overdueThresholdHours($overdueRow['status']);
+                $orderOverdueMap[(int) $overdueRow['id']] = $overdueRow;
+            }
+            $orderOverdueCount = $orderModel->countOverdueOrders();
+            $resource['overdue_count'] = $orderOverdueCount;
+
+            if (request_string($_GET, 'overdue') === '1') {
+                $resource['rows'] = array_values(array_map(static function ($row) {
+                    return [
+                        'id' => $row['id'],
+                        'customer_name' => $row['customer_name'],
+                        'total_amount' => $row['total_amount'],
+                        'payment_method' => $row['payment_method'],
+                        'payment_status' => $row['payment_status'],
+                        'status' => $row['status'],
+                        'created_at' => $row['created_at'],
+                    ];
+                }, $orderOverdueMap));
             }
         }
         } catch (DomainException $exception) {

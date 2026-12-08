@@ -107,14 +107,14 @@ Các chức năng cửa hàng chính:
 - Tìm kiếm theo tên truyện, tác giả, nhà xuất bản hoặc mô tả; lọc theo danh mục, thể loại, tác giả, khoảng giá và tình trạng còn hàng.
 - Sắp xếp theo mới nhất, bán chạy, đánh giá cao hoặc giá; phân trang và hiển thị chip bộ lọc đang áp dụng.
 - Trang chi tiết liên kết tới danh mục/tác giả/thể loại, hiển thị điểm đánh giá và gợi ý truyện liên quan theo danh mục, tác giả hoặc thể loại.
-- Tra cứu đơn hàng công khai tại `/order-lookup`: chỉ cần email hoặc số điện thoại đã dùng khi đặt hàng là xem được tất cả đơn (mã đơn là tuỳ chọn, nhập vào để xem riêng một đơn), kèm tiến trình giao hàng, sản phẩm, phí và trạng thái thanh toán mà không cần đăng nhập.
-- Trang **Đơn hàng của tôi** tại `/my-orders` (chỉ khách đã đăng nhập): danh sách đơn gọn theo thẻ, lọc theo trạng thái, tìm theo mã đơn/mã vận đơn/tên truyện, phân trang và mở chi tiết từng đơn kèm nút quản lý (hủy/trả/đánh giá) ở trang tài khoản.
+- Tra cứu đơn hàng công khai tại `/order-lookup`: chỉ cần email hoặc số điện thoại đã dùng khi đặt hàng là xem được tất cả đơn (mã đơn là tuỳ chọn, nhập vào để xem riêng một đơn), kèm tiến trình giao hàng, lịch sử trạng thái, sản phẩm, phí và trạng thái thanh toán mà không cần đăng nhập.
+- Trang **Đơn hàng của tôi** tại `/my-orders` (chỉ khách đã đăng nhập): danh sách đơn gọn theo thẻ, lọc theo trạng thái, tìm theo mã đơn/mã vận đơn/tên truyện, phân trang và mở chi tiết từng đơn kèm timeline trạng thái và nút quản lý (hủy/trả/đánh giá) ở trang tài khoản.
 - Thông báo cá nhân trong trang tài khoản (tab **Thông báo đơn hàng**): tự động ghi nhận khi đơn đổi trạng thái, khi thanh toán thành công hoặc khi yêu cầu trả hàng được duyệt/từ chối; số chưa đọc hiển thị trên chuông ở header và có nút đánh dấu đã đọc.
 
 Các chức năng quản trị chính:
 
 - Sản phẩm: thêm/sửa/xóa, tải ảnh bìa, chọn nhiều thể loại và quản lý thư viện ảnh.
-- Đơn hàng: xem chi tiết khách hàng, sản phẩm, phí vận chuyển/giảm giá và cập nhật trạng thái.
+- Đơn hàng: xem chi tiết khách hàng, sản phẩm, phí vận chuyển/giảm giá, cập nhật trạng thái và xem lịch sử trạng thái. Dashboard và danh sách đơn cảnh báo các đơn quá hạn xử lý theo ngưỡng từng trạng thái (chờ xác nhận 24h, chờ lấy hàng 48h, đã lấy hàng 24h, đang giao 72h).
 - Trả hàng/hoàn tiền: khách có thể gửi yêu cầu từ đơn đã hoàn tất, kèm lý do, mô tả bắt buộc, đúng 4 ảnh và 1 video. Đơn có yêu cầu hiển thị trong trạng thái **Trả hàng**; khách có thể hủy khi yêu cầu vẫn đang chờ duyệt. Trạng thái duyệt/từ chối được thông báo tại chi tiết đơn. Quản trị viên xem minh chứng và xử lý tại mục **Yêu cầu trả hàng**; khi duyệt, hệ thống ghi nhận trạng thái thanh toán là đã hoàn tiền. Thanh toán thực tế qua ngân hàng/cổng thanh toán vẫn cần được xử lý thủ công.
 - Đánh giá đơn hàng: từ chi tiết đơn đã hoàn tất, khách hàng có thể đánh giá từng sản phẩm bằng số sao, nhận xét, tối đa 4 ảnh và 1 video. Đánh giá cần được quản trị viên duyệt trước khi hiển thị công khai.
 - Liên hệ: theo dõi và đổi trạng thái tin nhắn từ trang liên hệ.
