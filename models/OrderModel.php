@@ -365,10 +365,13 @@ class OrderModel extends BaseModel
 
     public static function allowedNextStatuses($currentStatus)
     {
+        // Luồng tuyến tính, dễ quản lý:
+        // Chờ xác nhận -> Chờ lấy hàng -> Đã lấy hàng -> Đang giao -> Hoàn tất
+        // Ngoại lệ: "Đã lấy hàng" có thể Hoàn tất ngay (khách nhận tại quầy/giao tận tay).
         $map = [
             'pending' => ['confirmed', 'cancelled'],
-            'confirmed' => ['picked_up', 'shipping', 'cancelled'],
-            'picked_up' => ['shipping'],
+            'confirmed' => ['picked_up', 'cancelled'],
+            'picked_up' => ['shipping', 'completed'],
             'shipping' => ['completed'],
             'completed' => [],
             'cancelled' => [],

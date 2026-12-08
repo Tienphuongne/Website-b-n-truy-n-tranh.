@@ -39,6 +39,26 @@
                 <p class="stock-status <?= (int) $product['stock_quantity'] > 0 ? 'in-stock' : 'out-stock' ?>">
                     <?= (int) $product['stock_quantity'] > 0 ? '● Còn hàng (' . (int) $product['stock_quantity'] . ' sản phẩm)' : '● Tạm hết hàng' ?>
                 </p>
+                <?php if ((int) $product['stock_quantity'] <= 0): ?>
+                    <div class="stock-notify-box" style="margin:12px 0;padding:14px 16px;border:1px solid #f0d6d3;border-radius:10px;background:#fff8f7">
+                        <strong style="display:block;margin-bottom:4px">🔔 Nhận thông báo khi có hàng</strong>
+                        <p style="margin:0 0 10px;color:#666;font-size:14px">Nhập email để chúng tôi báo ngay khi truyện này được nhập lại.</p>
+                        <?php if (!empty($stockNotifySubscribed)): ?>
+                            <div class="alert alert-success py-2 mb-0" style="font-size:14px">Bạn đã đăng ký nhận thông báo cho sản phẩm này.</div>
+                        <?php else: ?>
+                            <form action="<?= e(url('stock/notify')) ?>" method="post" class="d-flex gap-2 flex-wrap align-items-end">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                                <input type="hidden" name="return_url" value="<?= e($_SERVER['REQUEST_URI'] ?? product_url($product)) ?>">
+                                <div style="flex:1;min-width:220px">
+                                    <label class="form-label mb-1" for="stock-notify-email" style="font-size:13px">Email của bạn</label>
+                                    <input class="form-control" id="stock-notify-email" type="email" name="email" required maxlength="190" placeholder="email@example.com" value="<?= e($_SESSION['user']['email'] ?? '') ?>">
+                                </div>
+                                <button class="btn btn-primary" type="submit">Thông báo cho tôi</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
                 <p class="detail-description"><?= nl2br(e($product['short_description'] ?? 'Thông tin nội dung truyện đang được cập nhật.')) ?></p>
                 <div class="detail-facts">
                     <div><span>Nhà xuất bản</span><strong><?= e($product['publisher_name'] ?? 'Đang cập nhật') ?></strong></div>
@@ -131,6 +151,61 @@
             <?php else: ?>
                 <p class="review-login-prompt">Chỉ khách hàng có đơn hàng hoàn thành mới có thể gửi đánh giá.</p>
             <?php endif; ?>
+        </section>
+        <section class="qa-section" id="qa" style="margin-top:28px">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">HỎI ĐÁP</span>
+                    <h2>Hỏi về sản phẩm</h2>
+                    <p>Bạn có thắc mắc về ấn bản, tình trạng, nội dung? Hãy đặt câu hỏi cho shop.</p>
+                </div>
+            </div>
+
+            <?php if (!empty($productQuestions)): ?>
+                <div class="qa-list" style="display:flex;flex-direction:column;gap:14px;margin-bottom:18px">
+                    <?php foreach ($productQuestions as $q): ?>
+                        <article class="qa-item" style="padding:14px 16px;border:1px solid #e9e9e9;border-radius:10px;background:#fff">
+                            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                                <strong><?= e($q['asker_name']) ?></strong>
+                                <small style="color:#777"><?= e($q['created_at']) ?></small>
+                            </div>
+                            <p style="margin:8px 0 0"><span style="color:#c0392b;font-weight:600">Hỏi:</span> <?= nl2br(e($q['question'])) ?></p>
+                            <?php if (!empty($q['answer'])): ?>
+                                <div style="margin-top:10px;padding:10px 12px;background:#f6fbf7;border-left:3px solid #2e7d32;border-radius:6px">
+                                    <p style="margin:0"><span style="color:#2e7d32;font-weight:600">Shop trả lời:</span> <?= nl2br(e($q['answer'])) ?></p>
+                                    <?php if (!empty($q['answered_at'])): ?><small style="color:#777">Lúc <?= e($q['answered_at']) ?></small><?php endif; ?>
+                                </div>
+                            <?php elseif (($q['status'] ?? '') === 'pending'): ?>
+                                <p style="margin:8px 0 0;color:#888;font-size:13px"><em>Câu hỏi của bạn đang chờ shop phản hồi.</em></p>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <div class="muted-panel" style="margin-bottom:16px">Chưa có câu hỏi nào. Hãy là người đầu tiên đặt câu hỏi!</div>
+            <?php endif; ?>
+
+            <form class="qa-form" action="<?= e(url('product/question')) ?>" method="post" style="padding:16px;border:1px solid #e9e9e9;border-radius:10px;background:#fafafa">
+                <?= csrf_field() ?>
+                <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                <input type="hidden" name="return_url" value="<?= e($_SERVER['REQUEST_URI'] ?? product_url($product)) ?>#qa">
+                <h3 style="margin:0 0 12px;font-size:18px">Đặt câu hỏi</h3>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="qa-name">Tên của bạn</label>
+                        <input class="form-control" id="qa-name" name="asker_name" maxlength="150" required value="<?= e($_SESSION['user']['name'] ?? '') ?>" placeholder="Nguyễn Văn A">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="qa-email">Email (để nhận phản hồi, không bắt buộc)</label>
+                        <input class="form-control" id="qa-email" name="asker_email" type="email" maxlength="190" value="<?= e($_SESSION['user']['email'] ?? '') ?>" placeholder="email@example.com">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="qa-question">Câu hỏi</label>
+                    <textarea class="form-control" id="qa-question" name="question" rows="3" required minlength="5" maxlength="2000" placeholder="Ví dụ: Truyện này là bản bìa mềm hay bìa cứng vậy shop?"></textarea>
+                </div>
+                <button class="btn btn-primary" type="submit">Gửi câu hỏi</button>
+            </form>
         </section>
         <?php if ($related): ?>
             <section class="related-section">

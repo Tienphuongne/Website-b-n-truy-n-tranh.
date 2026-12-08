@@ -25,6 +25,7 @@ $jsVersion = is_file(PATH_ROOT . 'assets/js/app.js') ? (string) filemtime(PATH_R
                 <?php foreach (AdminModel::resources() as $item): ?>
                     <a class="<?= ($_GET['resource'] ?? '') === $item['key'] ? 'active' : '' ?>" href="<?= e(url('admin/' . $item['key'])) ?>">◦ <span><?= e($item['title']) ?></span></a>
                 <?php endforeach; ?>
+                <a class="<?= current_path() === 'admin/questions' ? 'active' : '' ?>" href="<?= e(url('admin/questions')) ?>">? <span>Hỏi đáp sản phẩm</span></a>
                 <a class="<?= current_path() === 'admin/mail-log' ? 'active' : '' ?>" href="<?= e(url('admin/mail-log')) ?>">✉ <span>Hộp thư demo</span></a>
             </nav>
             <a class="admin-store-link" href="<?= e(url('')) ?>">← Về cửa hàng</a>

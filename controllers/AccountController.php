@@ -638,4 +638,42 @@ class AccountController extends BaseController
 
         return $folder . '/' . $fileName;
     }
+
+    public function invoice()
+    {
+        if (empty($_SESSION['user'])) {
+            flash('warning', 'Vui lòng đăng nhập để xem hóa đơn.');
+            redirect('login');
+        }
+
+        $userId = (int) $_SESSION['user']['id'];
+        $userEmail = (string) ($_SESSION['user']['email'] ?? '');
+        $orderId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
+        $order = null;
+        $items = [];
+        $error = null;
+
+        try {
+            $orderModel = new OrderModel();
+            $orders = $orderModel->getForUser($userId, $userEmail);
+            foreach ($orders as $candidate) {
+                if ((int) $candidate['id'] === $orderId) {
+                    $order = $candidate;
+                    break;
+                }
+            }
+            if ($order) {
+                $items = $orderModel->getDetailsForUser($orderId, $userId, $userEmail);
+            } else {
+                $error = 'Không tìm thấy đơn hàng.';
+            }
+        } catch (PDOException | RuntimeException $exception) {
+            error_log($exception->getMessage());
+            $error = 'Không thể tải hóa đơn lúc này.';
+        }
+
+        $title = $order ? 'Hóa đơn #' . (int) $order['id'] : 'Hóa đơn';
+        $mode = 'account';
+        require PATH_VIEW . 'account/invoice.php';
+    }
 }

@@ -74,6 +74,10 @@ $lookupFormatDate = static function ($value) {
         </header>
     <?php endif; ?>
 
+    <div class="order-lookup-actions" style="margin:10px 0 14px;display:flex;gap:10px;flex-wrap:wrap">
+        <a class="btn btn-outline-primary btn-sm" href="<?= e(url('order-lookup/invoice?id=' . (int) $order['id'] . '&contact=' . urlencode((string) ($contactInput ?? '')))) ?>" target="_blank" rel="noopener">In hóa đơn</a>
+    </div>
+
     <?php if ($lookupIsCancelled): ?>
         <div class="order-lookup-cancelled">Đơn hàng này đã bị hủy. Nếu bạn đã thanh toán, cửa hàng sẽ xử lý hoàn tiền theo chính sách.</div>
     <?php elseif (!$lookupHasReturn): ?>

@@ -134,6 +134,7 @@
                             <div class="order-detail-head">
                                 <div><h3>Chi tiết đơn #<?= (int) $selectedOrder['id'] ?></h3><p>Đặt lúc <?= e($formatOrderDate($selectedOrder['created_at'])) ?></p></div>
                                 <div class="order-detail-actions">
+                                    <a class="btn btn-outline-secondary btn-sm" href="<?= e(url('account/invoice?id=' . (int) $selectedOrder['id'])) ?>" target="_blank" rel="noopener">In hóa đơn</a>
                                     <span class="order-status-badge status-<?= e($detailStatus) ?>"><?= e($statusLabels[$detailStatus] ?? $detailStatus) ?></span>
                                     <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '') && ($selectedOrder['payment_status'] ?? '') !== 'paid' && $orderStatus !== 'cancelled'): ?>
                                         <a class="btn btn-primary btn-sm" href="<?= e(url('payment/start?order=' . (int) $selectedOrder['id'])) ?>">Thanh toán ngay</a>

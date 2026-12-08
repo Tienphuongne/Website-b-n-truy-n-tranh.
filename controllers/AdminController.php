@@ -139,7 +139,9 @@ class AdminController extends BaseController
                         if ($hasTrackingFields && $status !== '') {
                             $current = $orderModel->getForPayment((int) $id);
                             $currentStatus = (string) ($current['status'] ?? '');
-                            $needsShippingInfo = in_array($status, ['picked_up', 'shipping'], true) && $currentStatus !== $status;
+                            // Chỉ bắt buộc mã vận đơn/đơn vị vận chuyển khi bắt đầu giao.
+                            // "Đã lấy hàng" có thể là khách nhận tại quầy nên không bắt buộc.
+                            $needsShippingInfo = ($status === 'shipping' && $currentStatus !== $status);
                             if ($needsShippingInfo && $carrier === '' && $trackingCode === '') {
                                 throw new DomainException('Vui lòng nhập đơn vị vận chuyển hoặc mã vận đơn trước khi chuyển sang trạng thái giao hàng.');
                             }
@@ -172,6 +174,17 @@ class AdminController extends BaseController
                             $task === 'edit' ? $id : null,
                             $_POST
                         );
+                    }
+
+                    if ($key === 'products' && $task === 'edit' && $id) {
+                        try {
+                            $newStock = (int) ($_POST['stock_quantity'] ?? 0);
+                            if ($newStock > 0) {
+                                (new StockNotificationModel())->notifyForProduct((int) $id);
+                            }
+                        } catch (Throwable $notifyError) {
+                            error_log($notifyError->getMessage());
+                        }
                     }
                     flash('success', $task === 'edit' ? 'Đã cập nhật dữ liệu.' : 'Đã thêm dữ liệu.');
                     if ($key === 'orders' && $id) {

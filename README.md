@@ -5,7 +5,7 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 ## Chạy dự án
 
 1. Cấu hình Apache để thư mục dự án là document root và bật `mod_rewrite`/AllowOverride để dùng `.htaccess`.
-2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql`, `20261203_online_payment_cart_search.sql`, `20261206_add_user_notifications.sql` và `20261207_add_order_status_history.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
+2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql`, `20261203_online_payment_cart_search.sql`, `20261206_add_user_notifications.sql`, `20261207_add_order_status_history.sql` và `20261208_customer_experience.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
 3. Mỗi máy tạo file `.env` riêng bằng cách sao chép `.env.example` (PowerShell: `Copy-Item .env.example .env`), rồi cấu hình biến môi trường cho tiến trình PHP:
 
    ```text
@@ -109,7 +109,10 @@ Các chức năng cửa hàng chính:
 - Trang chi tiết liên kết tới danh mục/tác giả/thể loại, hiển thị điểm đánh giá và gợi ý truyện liên quan theo danh mục, tác giả hoặc thể loại.
 - Tra cứu đơn hàng công khai tại `/order-lookup`: chỉ cần email hoặc số điện thoại đã dùng khi đặt hàng là xem được tất cả đơn (mã đơn là tuỳ chọn, nhập vào để xem riêng một đơn), kèm tiến trình giao hàng, lịch sử trạng thái, sản phẩm, phí và trạng thái thanh toán mà không cần đăng nhập.
 - Trang **Đơn hàng của tôi** tại `/my-orders` (chỉ khách đã đăng nhập): danh sách đơn gọn theo thẻ, lọc theo trạng thái, tìm theo mã đơn/mã vận đơn/tên truyện, phân trang và mở chi tiết từng đơn kèm timeline trạng thái và nút quản lý (hủy/trả/đánh giá) ở trang tài khoản.
-- Thông báo cá nhân trong trang tài khoản (tab **Thông báo đơn hàng**): tự động ghi nhận khi đơn đổi trạng thái, khi thanh toán thành công hoặc khi yêu cầu trả hàng được duyệt/từ chối; số chưa đọc hiển thị trên chuông ở header và có nút đánh dấu đã đọc.
+- Thông báo cá nhân trong trang tài khoản (tab **Thông báo đơn hàng**): tự động ghi nhận khi đơn đổi trạng thái, khi thanh toán thành công, khi yêu cầu trả hàng được duyệt/từ chối hoặc khi shop trả lời câu hỏi; số chưa đọc hiển thị trên chuông ở header và có nút đánh dấu đã đọc.
+- Hết hàng có thể đăng ký **"Nhận thông báo khi có hàng"** bằng email tại trang chi tiết; khi admin cập nhật lại tồn kho, hệ thống gửi email và thông báo trong tài khoản cho khách đã đăng ký.
+- **Hỏi đáp sản phẩm (Q&A)** ngay trên trang chi tiết: khách đặt câu hỏi, admin trả lời tại `Quản trị → Hỏi đáp sản phẩm`; câu trả lời hiển thị công khai để khách khác tham khảo.
+- **In / lưu hóa đơn** (PDF qua trình duyệt) từ chi tiết đơn ở trang tài khoản hoặc trang tra cứu đơn.
 
 Các chức năng quản trị chính:
 
@@ -118,6 +121,7 @@ Các chức năng quản trị chính:
 - Trả hàng/hoàn tiền: khách có thể gửi yêu cầu từ đơn đã hoàn tất, kèm lý do, mô tả bắt buộc, đúng 4 ảnh và 1 video. Đơn có yêu cầu hiển thị trong trạng thái **Trả hàng**; khách có thể hủy khi yêu cầu vẫn đang chờ duyệt. Trạng thái duyệt/từ chối được thông báo tại chi tiết đơn. Quản trị viên xem minh chứng và xử lý tại mục **Yêu cầu trả hàng**; khi duyệt, hệ thống ghi nhận trạng thái thanh toán là đã hoàn tiền. Thanh toán thực tế qua ngân hàng/cổng thanh toán vẫn cần được xử lý thủ công.
 - Đánh giá đơn hàng: từ chi tiết đơn đã hoàn tất, khách hàng có thể đánh giá từng sản phẩm bằng số sao, nhận xét, tối đa 4 ảnh và 1 video. Đánh giá cần được quản trị viên duyệt trước khi hiển thị công khai.
 - Liên hệ: theo dõi và đổi trạng thái tin nhắn từ trang liên hệ.
+- Hỏi đáp sản phẩm: xem và trả lời/ẩn câu hỏi khách hàng tại `Quản trị → Hỏi đáp sản phẩm`.
 - Thống kê: doanh thu 7 ngày gần nhất trên dashboard và báo cáo theo khoảng ngày tại `/admin/reports` (tối đa 5 năm gần nhất).
 
 ## Trợ lý hỗ trợ (chatbot AI)

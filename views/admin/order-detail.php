@@ -143,12 +143,12 @@ foreach ($items as $item) {
     $currentStatus = (string) ($order['status'] ?? 'pending');
     $nextStatuses = OrderModel::allowedNextStatuses($currentStatus);
     $quickActions = [
-        'confirmed' => ['label' => 'Xác nhận / Chờ lấy hàng', 'class' => 'btn-outline-primary'],
-        'picked_up' => ['label' => 'Đã lấy hàng', 'class' => 'btn-outline-info'],
+        'confirmed' => ['label' => 'Xác nhận (chờ lấy hàng)', 'class' => 'btn-outline-primary'],
+        'picked_up' => ['label' => 'Đã lấy hàng thành công', 'class' => 'btn-outline-info'],
         'shipping' => ['label' => 'Bắt đầu giao hàng', 'class' => 'btn-primary'],
-        'completed' => ['label' => 'Hoàn tất giao hàng', 'class' => 'btn-success'],
+        'completed' => ['label' => 'Hoàn tất đơn', 'class' => 'btn-success'],
         'cancelled' => ['label' => 'Hủy đơn', 'class' => 'btn-outline-danger'],
-    ];
+    ];;
     ?>
 
     <form class="admin-order-status-form" method="post" action="<?= e(url('admin/orders/edit?id=' . (int) $order['id'])) ?>">
@@ -173,10 +173,12 @@ foreach ($items as $item) {
                         ><?= e($action['label']) ?></button>
                     <?php endforeach; ?>
                 </div>
-                <?php if (in_array('shipping', $nextStatuses, true) || in_array('picked_up', $nextStatuses, true)): ?>
-                    <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: khi chuyển sang “Đã lấy hàng/Đang giao”, cần nhập đơn vị vận chuyển hoặc mã vận đơn.</p>
+                <?php if (in_array('shipping', $nextStatuses, true)): ?>
+                    <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Khi chuyển sang "Đang giao", vui lòng nhập đơn vị vận chuyển hoặc mã vận đơn.</p>
                 <?php endif; ?>
-                <?php if (in_array('completed', $nextStatuses, true) && $paymentMethod === 'cod' && $paymentStatus !== 'paid'): ?>
+                <?php if ($currentStatus === 'picked_up'): ?>
+                    <p style="margin:12px 0 0;color:#555;font-size:13px;">"Lấy hàng thành công" nghĩa là đơn vị vận chuyển/khách đã nhận hàng từ shop. Nếu đã giao tới người nhận, chọn <strong>Đang giao</strong> rồi <strong>Hoàn tất</strong>; nếu khách nhận trực tiếp tại quầy/giao tận tay, có thể chọn <strong>Hoàn tất</strong> ngay.</p>
+                <?php endif; ?>                <?php if (in_array('completed', $nextStatuses, true) && $paymentMethod === 'cod' && $paymentStatus !== 'paid'): ?>
                     <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: đơn COD chưa ghi nhận thanh toán. Khi hoàn tất, hệ thống sẽ tự đánh dấu đã thanh toán.</p>
                 <?php endif; ?>
             </div>

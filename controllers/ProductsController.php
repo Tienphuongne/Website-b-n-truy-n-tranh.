@@ -116,6 +116,21 @@ class ProductsController extends BaseController
             http_response_code(404);
         }
 
+        $stockNotifySubscribed = false;
+        $productQuestions = [];
+        if ($product) {
+            try {
+                $questionModel = new ProductQuestionModel();
+                $productQuestions = $questionModel->getForProduct((int) $product['id'], (int) ($_SESSION['user']['id'] ?? 0));
+            } catch (Throwable $e) { error_log($e->getMessage()); }
+            try {
+                $notifyEmail = strtolower(trim((string) ($_SESSION['user']['email'] ?? '')));
+                if ($notifyEmail !== '' && (int) ($product['stock_quantity'] ?? 0) <= 0) {
+                    $stockNotifySubscribed = (new StockNotificationModel())->isSubscribed((int) $product['id'], $notifyEmail);
+                }
+            } catch (Throwable $e) { error_log($e->getMessage()); }
+        }
+
         $title = $product ? $product['name'] : 'Không tìm thấy truyện';
         $view = 'products/detail';
         require PATH_VIEW . 'main.php';

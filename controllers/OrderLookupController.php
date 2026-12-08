@@ -114,4 +114,39 @@ class OrderLookupController extends BaseController
 
         return $attempts;
     }
+
+    public function invoice()
+    {
+        $orderId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
+        $contact = trim((string) ($_GET['contact'] ?? ''));
+        $order = null;
+        $items = [];
+        $error = null;
+
+        if ($orderId <= 0 || $contact === '') {
+            $error = 'Thiếu thông tin tra cứu hóa đơn.';
+        } elseif ($this->attemptsExceeded()) {
+            $error = 'Bạn đã thử tra cứu quá nhiều lần. Vui lòng thử lại sau vài phút.';
+        } else {
+            try {
+                $model = new OrderModel();
+                $order = $model->findForLookup($orderId, $contact);
+                if ($order) {
+                    $items = $model->getDetailsForLookup($orderId);
+                    $this->clearAttempts();
+                } else {
+                    $this->recordAttempt();
+                    $error = 'Không tìm thấy đơn hàng khớp với thông tin đã nhập.';
+                }
+            } catch (PDOException | RuntimeException $exception) {
+                error_log($exception->getMessage());
+                $error = 'Không thể tải hóa đơn lúc này.';
+            }
+        }
+
+        $title = $order ? 'Hóa đơn #' . (int) $order['id'] : 'Hóa đơn';
+        $mode = 'lookup';
+        $contactInput = $contact;
+        require PATH_VIEW . 'account/invoice.php';
+    }
 }
