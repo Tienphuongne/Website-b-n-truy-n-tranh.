@@ -161,12 +161,15 @@ class AdminController extends BaseController
                             $orderModel->updateTracking($id, $carrier, $trackingCode, $adminNote);
                         }
 
-                        $orderModel->logStatusChange((int) $id, (string) $previousStatus, $status, $actor);
+                        $statusChanged = ((string) $previousStatus !== (string) $status);
+                        if ($statusChanged) {
+                            $orderModel->logStatusChange((int) $id, (string) $previousStatus, $status, $actor);
 
-                        try {
-                            MailService::orderStatusChanged((int) $id, $previousStatus);
-                        } catch (Throwable $mailException) {
-                            error_log($mailException->getMessage());
+                            try {
+                                MailService::orderStatusChanged((int) $id, $previousStatus);
+                            } catch (Throwable $mailException) {
+                                error_log($mailException->getMessage());
+                            }
                         }
                     } else {
                         $model->saveRecord(
@@ -269,6 +272,9 @@ class AdminController extends BaseController
         }
         } catch (DomainException $exception) {
             flash('danger', $exception->getMessage());
+            if ($key === 'orders' && $id) {
+                redirect('admin/orders/detail?id=' . (int) $id);
+            }
             redirect($this->formTarget($key, $task, $id));
         } catch (PDOException $exception) {
             error_log($exception->getMessage());
