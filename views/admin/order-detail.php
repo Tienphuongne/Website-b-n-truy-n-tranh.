@@ -185,11 +185,6 @@ foreach ($items as $item) {
                     <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: đơn COD chưa ghi nhận thanh toán. Khi hoàn tất, hệ thống sẽ tự đánh dấu đã thanh toán.</p>
                 <?php endif; ?>
             </div>
-        <?php else: ?>
-            <div class="admin-order-box" style="margin-bottom:16px;">
-                <h3>Trạng thái đơn hàng</h3>
-                <p style="margin:0;color:#666;">Đơn đang ở trạng thái <strong><?= e($statusLabels[$currentStatus] ?? $currentStatus) ?></strong>, không có bước chuyển tiếp.</p>
-            </div>
         <?php endif; ?>
 
         <div class="row g-3">
