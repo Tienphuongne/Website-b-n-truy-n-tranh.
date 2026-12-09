@@ -157,6 +157,78 @@
                                     <?php endif; ?>
                                 </div>
                             </div>
+                            <?php
+                            $timelineSteps = [
+                                'pending' => ['label' => 'Chờ xác nhận', 'hint' => 'Shop tiếp nhận đơn'],
+                                'confirmed' => ['label' => 'Chờ lấy hàng', 'hint' => 'Shop đã xác nhận'],
+                                'picked_up' => ['label' => 'Lấy hàng thành công', 'hint' => 'Đã đóng gói, chờ giao'],
+                                'shipping' => ['label' => 'Đang giao', 'hint' => 'Đơn đang trên đường tới bạn'],
+                                'completed' => ['label' => 'Hoàn tất', 'hint' => 'Bạn đã nhận được hàng'],
+                            ];
+                            $statusRank = ['pending' => 0, 'confirmed' => 1, 'picked_up' => 2, 'shipping' => 3, 'completed' => 4];
+                            if ($orderStatus === 'cancelled') {
+                                $reachedRank = -1;
+                                foreach ($orderHistory as $historyRow) {
+                                    $historyStatus = (string) ($historyRow['new_status'] ?? '');
+                                    if (isset($statusRank[$historyStatus])) {
+                                        $reachedRank = max($reachedRank, $statusRank[$historyStatus]);
+                                    }
+                                }
+                            } else {
+                                $reachedRank = $statusRank[$orderStatus] ?? 0;
+                            }
+                            ?>
+                            <div class="order-progress">
+                                <?php if ($orderStatus === 'cancelled'): ?>
+                                    <div class="order-progress-cancelled">
+                                        <span aria-hidden="true">✕</span>
+                                        Đơn hàng đã bị hủy<?= !empty($orderHistory[0]['created_at']) ? ' lúc ' . e($formatOrderDate($orderHistory[0]['created_at'])) : '' ?>.
+                                    </div>
+                                <?php else: ?>
+                                    <ol class="order-progress-steps">
+                                        <?php foreach ($timelineSteps as $stepStatus => $step): ?>
+                                            <?php
+                                            $stepRank = $statusRank[$stepStatus];
+                                            $stepState = $stepRank < $reachedRank ? 'is-done' : ($stepRank === $reachedRank ? 'is-current' : 'is-todo');
+                                            ?>
+                                            <li class="<?= $stepState ?>">
+                                                <span class="order-progress-dot" aria-hidden="true"><?= $stepRank < $reachedRank ? '✓' : ($stepRank + 1) ?></span>
+                                                <span class="order-progress-text">
+                                                    <strong><?= e($step['label']) ?></strong>
+                                                    <small><?= e($step['hint']) ?></small>
+                                                </span>
+                                            </li>
+                                        <?php endforeach; ?>
+                                    </ol>
+                                <?php endif; ?>
+                                <?php if ($orderHistory): ?>
+                                    <button class="order-history-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#order-history-<?= (int) $selectedOrder['id'] ?>" aria-expanded="false" aria-controls="order-history-<?= (int) $selectedOrder['id'] ?>">
+                                        Lịch sử cập nhật (<?= count($orderHistory) ?>) <span aria-hidden="true">▾</span>
+                                    </button>
+                                    <div class="collapse" id="order-history-<?= (int) $selectedOrder['id'] ?>">
+                                        <ul class="order-history-list">
+                                            <?php foreach ($orderHistory as $historyRow): ?>
+                                                <?php
+                                                $historyStatus = (string) ($historyRow['new_status'] ?? '');
+                                                $historyActor = trim((string) ($historyRow['actor'] ?? ''));
+                                                $historyNote = trim((string) ($historyRow['note'] ?? ''));
+                                                $isSeedNote = $historyNote !== '' && function_exists('mb_stripos') && mb_stripos($historyNote, 'Mốc khởi tạo') !== false;
+                                                ?>
+                                                <li>
+                                                    <span class="order-history-dot status-dot-<?= e($historyStatus) ?>" aria-hidden="true"></span>
+                                                    <div>
+                                                        <strong><?= e($statusLabels[$historyStatus] ?? $historyStatus) ?></strong>
+                                                        <small><?= e($formatOrderDate($historyRow['created_at'] ?? '')) ?><?= $historyActor !== '' ? ' · ' . e($historyActor) : '' ?></small>
+                                                        <?php if ($historyNote !== '' && !$isSeedNote): ?>
+                                                            <p><?= e($historyNote) ?></p>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
                             <?php if ($returnRequest && in_array($returnRequest['status'], ['approved', 'rejected'], true)): ?>
                                 <div class="account-alert" role="status">
                                     <strong>Thông báo yêu cầu hoàn hàng</strong>

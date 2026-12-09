@@ -446,6 +446,92 @@ class AdminController extends BaseController
         redirect('admin/returns/detail?id=' . (int) $requestId);
     }
 
+    public function reviews()
+    {
+        $this->requireAdmin();
+
+        $status = request_string($_GET, 'status', 'pending');
+        if (!in_array($status, ['pending', 'approved', 'rejected', 'all'], true)) {
+            $status = 'pending';
+        }
+        $rating = (int) ($_GET['rating'] ?? 0);
+        if ($rating < 1 || $rating > 5) {
+            $rating = 0;
+        }
+        $keyword = limit_text(trim(request_string($_GET, 'q')), 100);
+
+        $reviews = [];
+        $stats = [
+            'total' => 0,
+            'pending' => 0,
+            'approved' => 0,
+            'rejected' => 0,
+            'average' => 0.0,
+            'stars' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0],
+        ];
+        $databaseError = null;
+
+        try {
+            $model = new ReviewModel();
+            $reviews = $model->getAdminReviews([
+                'status' => $status === 'all' ? '' : $status,
+                'rating' => $rating,
+                'q' => $keyword,
+            ]);
+            $stats = $model->getAdminStats();
+        } catch (PDOException | RuntimeException $exception) {
+            error_log($exception->getMessage());
+            $databaseError = 'Chưa thể tải danh sách đánh giá. Vui lòng thử lại.';
+        }
+
+        $filters = ['status' => $status, 'rating' => $rating, 'q' => $keyword];
+        $_GET['resource'] = 'reviews';
+        $title = 'Duyệt đánh giá sản phẩm';
+        $view = 'admin/reviews';
+        require PATH_VIEW . 'admin.php';
+    }
+
+    public function moderateReview()
+    {
+        $this->requireAdmin();
+        $this->requirePost();
+
+        $reviewId = filter_input(INPUT_POST, 'review_id', FILTER_VALIDATE_INT) ?: 0;
+        $action = request_string($_POST, 'review_action');
+        $status = request_string($_POST, 'return_status', 'pending');
+        if (!in_array($status, ['pending', 'approved', 'rejected', 'all'], true)) {
+            $status = 'pending';
+        }
+        $redirect = 'admin/reviews' . ($status !== 'pending' ? '?status=' . rawurlencode($status) : '');
+
+        if ($reviewId <= 0) {
+            flash('danger', 'Mã đánh giá không hợp lệ.');
+            redirect($redirect);
+        }
+
+        try {
+            $model = new ReviewModel();
+            if ($action === 'approve') {
+                $model->setStatus($reviewId, 'approved');
+                flash('success', 'Đã duyệt đánh giá.');
+            } elseif ($action === 'reject') {
+                $model->setStatus($reviewId, 'rejected');
+                flash('success', 'Đã từ chối đánh giá.');
+            } elseif ($action === 'delete') {
+                $model->deleteById($reviewId);
+                flash('success', 'Đã xóa đánh giá.');
+            } else {
+                throw new DomainException('Thao tác đánh giá không hợp lệ.');
+            }
+        } catch (DomainException $exception) {
+            flash('danger', $exception->getMessage());
+        } catch (PDOException | RuntimeException $exception) {
+            flash('danger', $this->reportDatabaseFailure($exception));
+        }
+
+        redirect($redirect);
+    }
+
     private function reportDate($value, $fallback)
     {
         $value = is_string($value) ? trim($value) : '';

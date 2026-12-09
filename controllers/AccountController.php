@@ -15,6 +15,7 @@ class AccountController extends BaseController
         $orders = [];
         $allOrders = [];
         $orderDetails = [];
+        $orderHistory = [];
         $returnRequest = null;
         $cancellationRequest = null;
         $selectedOrder = null;
@@ -337,6 +338,7 @@ class AccountController extends BaseController
                 }
                 if ($selectedOrder) {
                     $orderDetails = $orderModel->getDetailsForUser($requestedOrderId, $userId, $userEmail);
+                    $orderHistory = $orderModel->getStatusHistory($requestedOrderId);
                     $returnRequest = $orderModel->getReturnRequestForUser($requestedOrderId, $userId, $userEmail);
                     $cancellationRequest = $orderModel->getCancellationRequestForUser($requestedOrderId, $userId, $userEmail);
                 } else {

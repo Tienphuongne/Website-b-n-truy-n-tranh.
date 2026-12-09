@@ -187,4 +187,134 @@ class ReviewModel extends BaseModel
             ['review_id' => (int) $reviewId]
         )->fetchAll();
     }
+
+    /**
+     * Danh sách đánh giá cho trang quản trị: kèm sản phẩm, người đánh giá,
+     * media và trạng thái "đã mua" để duyệt nhanh.
+     */
+    public function getAdminReviews(array $filters = [])
+    {
+        $where = [];
+        $params = [];
+
+        $status = (string) ($filters['status'] ?? 'pending');
+        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $where[] = 'r.status = :status';
+            $params['status'] = $status;
+        }
+
+        $rating = (int) ($filters['rating'] ?? 0);
+        if ($rating >= 1 && $rating <= 5) {
+            $where[] = 'r.rating = :rating';
+            $params['rating'] = $rating;
+        }
+
+        $keyword = trim((string) ($filters['q'] ?? ''));
+        if ($keyword !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $where[] = "(p.name LIKE :keyword OR u.full_name LIKE :keyword OR COALESCE(r.content, '') LIKE :keyword)";
+            $params['keyword'] = '%' . $escaped . '%';
+        }
+
+        $reviews = $this->execute(
+            "SELECT r.id, r.product_id, r.rating, r.content, r.status, r.created_at,
+                    p.name AS product_name, p.slug AS product_slug,
+                    u.full_name AS reviewer_name, u.email AS reviewer_email,
+                    CASE WHEN EXISTS (
+                        SELECT 1
+                        FROM order_details od
+                        INNER JOIN orders o ON o.id = od.order_id
+                        WHERE od.product_id = r.product_id
+                          AND o.status = 'completed'
+                          AND (o.user_id = r.user_id
+                               OR (o.user_id IS NULL AND LOWER(o.email) = LOWER(u.email)))
+                    ) THEN 1 ELSE 0 END AS verified_purchase
+             FROM reviews r
+             INNER JOIN products p ON p.id = r.product_id
+             INNER JOIN users u ON u.id = r.user_id"
+            . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+            . " ORDER BY (r.status = 'pending') DESC, r.created_at DESC, r.id DESC
+                LIMIT 200",
+            $params
+        )->fetchAll();
+
+        return $this->attachMedia($reviews);
+    }
+
+    /**
+     * Thống kê tổng quan đánh giá cho trang quản trị.
+     */
+    public function getAdminStats()
+    {
+        $rows = $this->execute(
+            'SELECT rating, status, COUNT(*) AS total FROM reviews GROUP BY rating, status'
+        )->fetchAll();
+
+        $stats = [
+            'total' => 0,
+            'pending' => 0,
+            'approved' => 0,
+            'rejected' => 0,
+            'sum' => 0,
+            'average' => 0.0,
+            'stars' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0],
+        ];
+        foreach ($rows as $row) {
+            $count = (int) $row['total'];
+            $rating = (int) $row['rating'];
+            $status = (string) $row['status'];
+            $stats['total'] += $count;
+            if (isset($stats[$status])) {
+                $stats[$status] += $count;
+            }
+            if ($rating >= 1 && $rating <= 5) {
+                $stats['stars'][$rating] += $count;
+                $stats['sum'] += $rating * $count;
+            }
+        }
+        $stats['average'] = $stats['total'] > 0 ? $stats['sum'] / $stats['total'] : 0.0;
+        unset($stats['sum']);
+
+        return $stats;
+    }
+
+    /**
+     * Kiểm tra đánh giá thuộc về khách đã có đơn hoàn tất với sản phẩm này.
+     */
+    public function hasCompletedPurchase($reviewId)
+    {
+        return (bool) $this->execute(
+            "SELECT 1
+             FROM reviews r
+             INNER JOIN users u ON u.id = r.user_id
+             INNER JOIN order_details od ON od.product_id = r.product_id
+             INNER JOIN orders o ON o.id = od.order_id
+             WHERE r.id = :review_id
+               AND o.status = 'completed'
+               AND (o.user_id = r.user_id
+                    OR (o.user_id IS NULL AND LOWER(o.email) = LOWER(u.email)))
+             LIMIT 1",
+            ['review_id' => (int) $reviewId]
+        )->fetchColumn();
+    }
+
+    public function setStatus($reviewId, $status)
+    {
+        if (!in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            throw new DomainException('Trạng thái đánh giá không hợp lệ.');
+        }
+        if ($status === 'approved' && !$this->hasCompletedPurchase($reviewId)) {
+            throw new DomainException('Chỉ duyệt đánh giá của khách hàng có đơn hàng hoàn tất với truyện này.');
+        }
+
+        $this->execute(
+            'UPDATE reviews SET status = :status WHERE id = :id',
+            ['status' => $status, 'id' => (int) $reviewId]
+        );
+    }
+
+    public function deleteById($reviewId)
+    {
+        $this->execute('DELETE FROM reviews WHERE id = :id', ['id' => (int) $reviewId]);
+    }
 }

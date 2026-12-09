@@ -84,6 +84,9 @@ class ProductsController extends BaseController
         $genres = [];
         $images = [];
         $reviews = [];
+        $reviewStats = ['total' => 0, 'average' => 0.0, 'stars' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0]];
+        $reviewStars = 0;
+        $reviewSort = 'newest';
         $userReview = null;
         $reviewOrderId = null;
         $related = [];
@@ -105,6 +108,57 @@ class ProductsController extends BaseController
                     if (!empty($_SESSION['user']['id'])) {
                         $userReview = $reviewModel->getForUserProduct((int) $_SESSION['user']['id'], $productId);
                     }
+
+                    // Thống kê điểm và phân bố số sao dựa trên toàn bộ đánh giá đã duyệt.
+                    foreach ($reviews as $reviewRow) {
+                        $ratingValue = (int) ($reviewRow['rating'] ?? 0);
+                        if ($ratingValue < 1 || $ratingValue > 5) {
+                            continue;
+                        }
+                        $reviewStats['total']++;
+                        $reviewStats['stars'][$ratingValue]++;
+                    }
+                    if ($reviewStats['total'] > 0) {
+                        $ratingSum = 0;
+                        foreach ($reviewStats['stars'] as $starValue => $starCount) {
+                            $ratingSum += (int) $starValue * (int) $starCount;
+                        }
+                        $reviewStats['average'] = $ratingSum / $reviewStats['total'];
+                    }
+
+                    $reviewStars = (int) ($_GET['stars'] ?? 0);
+                    if ($reviewStars < 1 || $reviewStars > 5) {
+                        $reviewStars = 0;
+                    }
+                    $reviewSort = request_string($_GET, 'review_sort', 'newest');
+                    if (!in_array($reviewSort, ['newest', 'oldest', 'rating_desc', 'rating_asc'], true)) {
+                        $reviewSort = 'newest';
+                    }
+
+                    if ($reviewStars > 0) {
+                        $reviews = array_values(array_filter(
+                            $reviews,
+                            static fn($reviewRow) => (int) ($reviewRow['rating'] ?? 0) === $reviewStars
+                        ));
+                    }
+
+                    usort($reviews, static function ($a, $b) use ($reviewSort) {
+                        $ratingA = (int) ($a['rating'] ?? 0);
+                        $ratingB = (int) ($b['rating'] ?? 0);
+                        $timeA = strtotime((string) ($a['created_at'] ?? '')) ?: 0;
+                        $timeB = strtotime((string) ($b['created_at'] ?? '')) ?: 0;
+                        if ($reviewSort === 'oldest') {
+                            return $timeA <=> $timeB;
+                        }
+                        if ($reviewSort === 'rating_desc' && $ratingA !== $ratingB) {
+                            return $ratingB <=> $ratingA;
+                        }
+                        if ($reviewSort === 'rating_asc' && $ratingA !== $ratingB) {
+                            return $ratingA <=> $ratingB;
+                        }
+
+                        return $timeB <=> $timeA;
+                    });
                 }
             }
         } catch (PDOException | RuntimeException $exception) {

@@ -105,11 +105,106 @@
                 <?php endforeach; ?>
             </section>
         <?php endif; ?>
-        <section class="reviews-section">
+        <section class="reviews-section" id="reviews">
             <div class="section-heading"><div><span class="eyebrow">CỘNG ĐỒNG ĐỘC GIẢ</span><h2>Đánh giá và nhận xét</h2></div></div>
+            <?php
+            $reviewBaseUrl = product_url($product);
+            $reviewUrl = static function ($stars, $sort) use ($reviewBaseUrl) {
+                $query = [];
+                if ($stars) {
+                    $query['stars'] = (int) $stars;
+                }
+                if ($sort !== '' && $sort !== 'newest') {
+                    $query['review_sort'] = $sort;
+                }
+
+                return $reviewBaseUrl . ($query ? '?' . http_build_query($query) : '') . '#reviews';
+            };
+            $reviewTotal = (int) $reviewStats['total'];
+            $reviewAverage = (float) $reviewStats['average'];
+            ?>
+            <?php if ($reviewTotal > 0): ?>
+                <div class="review-overview">
+                    <div class="review-overview-score">
+                        <strong><?= e(number_format($reviewAverage, 1, ',', '.')) ?></strong>
+                        <div class="review-stars" aria-label="<?= e(number_format($reviewAverage, 1, ',', '.')) ?> trên 5 sao"><?php $roundedReviewAverage = (int) round($reviewAverage); ?><?= str_repeat('★', $roundedReviewAverage) ?><?= str_repeat('☆', 5 - $roundedReviewAverage) ?></div>
+                        <span><?= $reviewTotal ?> đánh giá đã duyệt</span>
+                    </div>
+                    <div class="review-overview-bars">
+                        <?php for ($star = 5; $star >= 1; $star--): ?>
+                            <?php
+                            $starCount = (int) ($reviewStats['stars'][$star] ?? 0);
+                            $starPercent = $reviewTotal > 0 ? ($starCount / $reviewTotal) * 100 : 0;
+                            ?>
+                            <a class="review-overview-bar <?= $reviewStars === $star ? 'is-active' : '' ?>" href="<?= e($reviewUrl($star, $reviewSort)) ?>" title="Lọc đánh giá <?= $star ?> sao">
+                                <span class="review-overview-label"><?= $star ?> ★</span>
+                                <span class="review-overview-track"><span class="review-overview-fill" style="width:<?= e(number_format($starPercent, 2, '.', '')) ?>%"></span></span>
+                                <span class="review-overview-count"><?= $starCount ?></span>
+                            </a>
+                        <?php endfor; ?>
+                    </div>
+                </div>
+                <div class="review-toolbar">
+                    <div class="review-star-filters">
+                        <a class="<?= $reviewStars === 0 ? 'active' : '' ?>" href="<?= e($reviewUrl(0, $reviewSort)) ?>">Tất cả</a>
+                        <?php for ($star = 5; $star >= 1; $star--): ?>
+                            <a class="<?= $reviewStars === $star ? 'active' : '' ?>" href="<?= e($reviewUrl($star, $reviewSort)) ?>"><?= $star ?> ★</a>
+                        <?php endfor; ?>
+                    </div>
+                    <form class="review-sort-form" method="get" action="<?= e($reviewBaseUrl) ?>#reviews">
+                        <?php if ($reviewStars > 0): ?><input type="hidden" name="stars" value="<?= (int) $reviewStars ?>"><?php endif; ?>
+                        <label class="visually-hidden" for="review-sort">Sắp xếp đánh giá</label>
+                        <select class="form-select form-select-sm" id="review-sort" name="review_sort" onchange="this.form.submit()">
+                            <option value="newest" <?= $reviewSort === 'newest' ? 'selected' : '' ?>>Mới nhất</option>
+                            <option value="oldest" <?= $reviewSort === 'oldest' ? 'selected' : '' ?>>Cũ nhất</option>
+                            <option value="rating_desc" <?= $reviewSort === 'rating_desc' ? 'selected' : '' ?>>Điểm cao</option>
+                            <option value="rating_asc" <?= $reviewSort === 'rating_asc' ? 'selected' : '' ?>>Điểm thấp</option>
+                        </select>
+                        <noscript><button class="btn btn-sm btn-outline-secondary" type="submit">Sắp xếp</button></noscript>
+                    </form>
+                </div>
+            <?php endif; ?>
             <?php if ($reviews): ?>
-                <div class="review-list"><?php foreach ($reviews as $review): ?><article class="review-item"><div class="review-heading"><strong><?= e($review['full_name']) ?></strong><span><?= str_repeat('★', (int) $review['rating']) ?><?= str_repeat('☆', 5 - (int) $review['rating']) ?></span></div><p><?= nl2br(e($review['content'] ?? '')) ?></p><?php if (!empty($review['media'])): ?><div class="review-media-list"><?php foreach ($review['media'] as $media): ?><?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?><?php if ($media['media_type'] === 'image'): ?><a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá" loading="lazy"></a><?php else: ?><video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video><?php endif; ?><?php endforeach; ?></div><?php endif; ?><small><?= e($review['created_at']) ?></small></article><?php endforeach; ?></div>
-            <?php else: ?><div class="muted-panel">Chưa có đánh giá được duyệt cho truyện này.</div><?php endif; ?>
+                <div class="review-list">
+                    <?php foreach ($reviews as $review): ?>
+                        <?php
+                        $reviewerName = (string) ($review['full_name'] ?? 'Khách hàng');
+                        $reviewerInitial = function_exists('mb_substr') ? mb_substr($reviewerName, 0, 1, 'UTF-8') : substr($reviewerName, 0, 1);
+                        $reviewRating = (int) ($review['rating'] ?? 0);
+                        ?>
+                        <article class="review-item">
+                            <div class="review-heading">
+                                <div class="review-author">
+                                    <span class="review-avatar" aria-hidden="true"><?= e($reviewerInitial) ?></span>
+                                    <div class="review-author-info">
+                                        <strong><?= e($reviewerName) ?></strong>
+                                        <span class="review-purchased-badge">✓ Đã mua hàng</span>
+                                    </div>
+                                </div>
+                                <span class="review-item-stars" aria-label="<?= $reviewRating ?> sao"><?= str_repeat('★', $reviewRating) ?><?= str_repeat('☆', 5 - $reviewRating) ?></span>
+                            </div>
+                            <p><?= nl2br(e($review['content'] ?? '')) ?></p>
+                            <?php if (!empty($review['media'])): ?>
+                                <div class="review-media-list">
+                                    <?php foreach ($review['media'] as $media): ?>
+                                        <?php $mediaUrl = BASE_ASSETS_UPLOADS . ltrim((string) $media['file_path'], '/\\'); ?>
+                                        <?php if ($media['media_type'] === 'image'): ?>
+                                            <a href="<?= e($mediaUrl) ?>" target="_blank" rel="noopener"><img class="review-media-image" src="<?= e($mediaUrl) ?>" alt="Ảnh đánh giá" loading="lazy"></a>
+                                        <?php else: ?>
+                                            <video class="review-media-video" controls preload="metadata"><source src="<?= e($mediaUrl) ?>">Trình duyệt không hỗ trợ phát video.</video>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
+                            <small><?= e(!empty($review['created_at']) ? date('d/m/Y', strtotime((string) $review['created_at'])) : '') ?></small>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php elseif ($reviewTotal > 0): ?>
+                <div class="muted-panel">Không có đánh giá <?= (int) $reviewStars ?> sao nào. <a href="<?= e($reviewUrl(0, $reviewSort)) ?>">Xem tất cả đánh giá</a>.</div>
+            <?php else: ?>
+                <div class="muted-panel">Chưa có đánh giá được duyệt cho truyện này.</div>
+            <?php endif; ?>
             <?php if (!empty($_SESSION['user']) && $userReview): ?>
                 <?php
                 $reviewStatusLabels = [
