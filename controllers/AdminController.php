@@ -47,6 +47,14 @@ class AdminController extends BaseController
                 (new OrderModel())->ensureCancellationWorkflow();
                 $definition = $model->getDefinition($key);
             }
+            if ($key === 'returns') {
+                (new OrderModel())->ensureReturnWorkflow();
+                $definition = $model->getDefinition($key);
+            }
+            if ($key === 'orders') {
+                // Database cũ có thể thiếu trạng thái "picked_up"; tự bổ sung trước khi thao tác.
+                (new OrderModel())->ensureStatusEnum();
+            }
 
             if (
                 !$definition
@@ -220,7 +228,7 @@ class AdminController extends BaseController
                 return;
             }
 
-                    $resource = $model->getResource($key);
+            $resource = $model->getResource($key);
         $orderPaymentFilter = trim((string) ($_GET['payment_filter'] ?? ''));
         if ($key === 'orders' && $resource && !empty($resource['rows'])) {
             $counts = ['all' => count($resource['rows']), 'pending_transfer' => 0, 'paid' => 0, 'unpaid' => 0];
@@ -249,11 +257,18 @@ class AdminController extends BaseController
             }
 
             $orderModel = new OrderModel();
-            foreach ($orderModel->getOverdueOrders(500) as $overdueRow) {
-                $overdueRow['threshold'] = (int) OrderModel::overdueThresholdHours($overdueRow['status']);
-                $orderOverdueMap[(int) $overdueRow['id']] = $overdueRow;
+            try {
+                foreach ($orderModel->getOverdueOrders(500) as $overdueRow) {
+                    $overdueRow['threshold'] = (int) OrderModel::overdueThresholdHours($overdueRow['status']);
+                    $orderOverdueMap[(int) $overdueRow['id']] = $overdueRow;
+                }
+                $orderOverdueCount = $orderModel->countOverdueOrders();
+            } catch (PDOException | RuntimeException $overdueException) {
+                // Cảnh báo quá hạn là tính năng phụ: lỗi bảng lịch sử không được làm hỏng danh sách đơn.
+                error_log($overdueException->getMessage());
+                $orderOverdueMap = [];
+                $orderOverdueCount = 0;
             }
-            $orderOverdueCount = $orderModel->countOverdueOrders();
             $resource['overdue_count'] = $orderOverdueCount;
 
             if (request_string($_GET, 'overdue') === '1') {
@@ -286,6 +301,14 @@ class AdminController extends BaseController
                     'danger',
                     'Không thể lưu dữ liệu: thông tin bị trùng hoặc vượt quá độ dài cho phép.'
                 );
+                redirect($this->formTarget($key, $task, $id));
+            }
+            if ($isFormSubmission) {
+                // Không hiển thị trang danh sách rỗng khi lưu thất bại; quay lại đúng form/chi tiết đơn.
+                flash('danger', 'Không thể lưu dữ liệu lúc này. Vui lòng kiểm tra lại và thử lại.');
+                if ($key === 'orders' && $id) {
+                    redirect('admin/orders/detail?id=' . (int) $id);
+                }
                 redirect($this->formTarget($key, $task, $id));
             }
             $databaseError = 'Chưa thể tải dữ liệu quản trị.';

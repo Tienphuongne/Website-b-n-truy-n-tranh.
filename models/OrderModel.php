@@ -48,6 +48,16 @@ class OrderModel extends BaseModel
             ) ENGINE=InnoDB"
         );
 
+        $this->ensureStatusEnum();
+    }
+
+    /**
+     * Bảo đảm cột orders.status chứa đủ các trạng thái của luồng hiện tại.
+     * Cần cho database cũ chỉ có enum pending/confirmed/shipping/completed/cancelled
+     * (thiếu "picked_up"), tránh lỗi khi admin/khách cập nhật trạng thái.
+     */
+    public function ensureStatusEnum()
+    {
         $column = $this->execute(
             "SELECT COLUMN_TYPE
              FROM information_schema.COLUMNS
@@ -57,18 +67,26 @@ class OrderModel extends BaseModel
              LIMIT 1"
         )->fetch();
         $columnType = (string) ($column['COLUMN_TYPE'] ?? '');
-        if ($columnType !== '' && stripos($columnType, "'cancelled'") === false) {
-            $this->execute(
-                "ALTER TABLE orders
-                 MODIFY COLUMN status ENUM(
-                     'pending',
-                     'confirmed',
-                     'picked_up',
-                     'shipping',
-                     'completed',
-                     'cancelled'
-                 ) NOT NULL DEFAULT 'pending'"
-            );
+        if ($columnType === '') {
+            return;
+        }
+
+        $required = ['pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled'];
+        foreach ($required as $status) {
+            if (stripos($columnType, "'" . $status . "'") === false) {
+                $this->execute(
+                    "ALTER TABLE orders
+                     MODIFY COLUMN status ENUM(
+                         'pending',
+                         'confirmed',
+                         'picked_up',
+                         'shipping',
+                         'completed',
+                         'cancelled'
+                     ) NOT NULL DEFAULT 'pending'"
+                );
+                return;
+            }
         }
     }
 
@@ -408,6 +426,8 @@ class OrderModel extends BaseModel
 
     public function updateStatus($orderId, $status, $actor = 'Hệ thống', $note = '')
     {
+        $this->ensureStatusEnum();
+
         $allowed = ['pending', 'confirmed', 'picked_up', 'shipping', 'completed', 'cancelled'];
         if (!in_array($status, $allowed, true)) {
             throw new DomainException('Trạng thái đơn hàng không hợp lệ.');
@@ -659,6 +679,8 @@ class OrderModel extends BaseModel
 
     public function confirmReceivedByCustomer($orderId, $userId, $email = '')
     {
+        $this->ensureStatusEnum();
+
         $this->pdo->beginTransaction();
 
         try {

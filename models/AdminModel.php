@@ -189,6 +189,15 @@ class AdminModel extends BaseModel
         }
 
         $orderModel = new OrderModel();
+        $overdueCount = 0;
+        $overdueOrders = [];
+        try {
+            $overdueCount = $orderModel->countOverdueOrders();
+            $overdueOrders = $orderModel->getOverdueOrders(8);
+        } catch (PDOException | RuntimeException $overdueException) {
+            // Bảng lịch sử trạng thái có thể chưa sẵn sàng: không làm hỏng toàn bộ dashboard.
+            error_log($overdueException->getMessage());
+        }
 
         return [
             'products' => (int) $this->execute('SELECT COUNT(*) FROM products')->fetchColumn(),
@@ -211,8 +220,8 @@ class AdminModel extends BaseModel
                    AND o.status <> 'cancelled'
                    AND p.status <> 'paid'"
             )->fetchColumn(),
-            'overdue_count' => $orderModel->countOverdueOrders(),
-            'overdue_orders' => $orderModel->getOverdueOrders(8),
+            'overdue_count' => $overdueCount,
+            'overdue_orders' => $overdueOrders,
             'recent_orders' => $this->execute(
                 'SELECT id, customer_name, total_amount, status, created_at
                  FROM orders ORDER BY created_at DESC LIMIT 8'
