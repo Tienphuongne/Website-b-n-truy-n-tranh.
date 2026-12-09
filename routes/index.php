@@ -44,6 +44,7 @@ $routes = [
     'account/address/save' => [AccountController::class, 'saveAddress'],
     'account/address/delete' => [AccountController::class, 'deleteAddress'],
     'account/invoice' => [AccountController::class, 'invoice'],
+    'account/order/confirm-received' => [AccountController::class, 'confirmReceived'],
     'about' => [PageController::class, 'about'],
     'contact' => [PageController::class, 'contact'],
     'order-lookup' => [OrderLookupController::class, 'index'],

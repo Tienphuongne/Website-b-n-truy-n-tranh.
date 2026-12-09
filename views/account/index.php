@@ -135,6 +135,13 @@
                                 <div><h3>Chi tiết đơn #<?= (int) $selectedOrder['id'] ?></h3><p>Đặt lúc <?= e($formatOrderDate($selectedOrder['created_at'])) ?></p></div>
                                 <div class="order-detail-actions">
                                     <a class="btn btn-outline-secondary btn-sm" href="<?= e(url('account/invoice?id=' . (int) $selectedOrder['id'])) ?>" target="_blank" rel="noopener">In hóa đơn</a>
+                                    <?php if (in_array((string) $selectedOrder['status'], ['shipping', 'picked_up'], true) && empty($selectedOrder['return_status'])): ?>
+                                        <form method="post" action="<?= e(url('account/order/confirm-received')) ?>" data-confirm="Xác nhận bạn đã nhận được hàng? Sau đó bạn sẽ được chuyển đến phần đánh giá sản phẩm.">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="order_id" value="<?= (int) $selectedOrder['id'] ?>">
+                                            <button class="btn btn-success btn-sm" type="submit">Đã nhận hàng</button>
+                                        </form>
+                                    <?php endif; ?>
                                     <span class="order-status-badge status-<?= e($detailStatus) ?>"><?= e($statusLabels[$detailStatus] ?? $detailStatus) ?></span>
                                     <?php if (PaymentService::isOnline($selectedOrder['payment_method'] ?? '') && ($selectedOrder['payment_status'] ?? '') !== 'paid' && $orderStatus !== 'cancelled'): ?>
                                         <a class="btn btn-primary btn-sm" href="<?= e(url('payment/start?order=' . (int) $selectedOrder['id'])) ?>">Thanh toán ngay</a>
@@ -263,7 +270,12 @@
                             <?php endif; ?>
 
                             <?php if ($orderStatus === 'completed'): ?>
-                                <div class="collapse" id="order-review-<?= (int) $selectedOrder['id'] ?>">
+                                <?php if (!empty($reviewPrompt)): ?>
+                                    <div class="account-alert" style="background:#f0fbf4;border:1px solid #bfe6cc;color:#1f6a3a;margin:12px 0">
+                                        <strong>Đơn hàng đã hoàn tất!</strong> Vui lòng đánh giá sản phẩm bên dưới để giúp người mua khác.
+                                    </div>
+                                <?php endif; ?>
+                                <div class="collapse <?= !empty($reviewPrompt) ? 'show' : '' ?>" id="order-review-<?= (int) $selectedOrder['id'] ?>">
                                     <div class="account-review-box">
                                         <h3>Đánh giá sản phẩm trong đơn hàng</h3>
                                         <?php foreach ($orderDetails as $detail): ?>

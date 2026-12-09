@@ -29,6 +29,7 @@ class AccountController extends BaseController
         $unreadNotificationCount = 0;
         $databaseError = null;
         $orderStatusFilter = (string) ($_GET['status'] ?? 'pending');
+        $reviewPrompt = !empty($_GET['review_prompt']);
 
         try {
             $model = new UserModel();
@@ -639,6 +640,43 @@ class AccountController extends BaseController
         return $folder . '/' . $fileName;
     }
 
+    public function confirmReceived()
+    {
+        $this->requirePost();
+        if (empty($_SESSION['user'])) {
+            flash('warning', 'Vui lòng đăng nhập để xác nhận đã nhận hàng.');
+            redirect('login');
+        }
+
+        $userId = (int) $_SESSION['user']['id'];
+        $userEmail = (string) ($_SESSION['user']['email'] ?? '');
+        $orderId = filter_input(INPUT_POST, 'order_id', FILTER_VALIDATE_INT) ?: 0;
+
+        try {
+            $orderModel = new OrderModel();
+            $changed = $orderModel->confirmReceivedByCustomer($orderId, $userId, $userEmail);
+
+            if ($changed) {
+                try {
+                    MailService::orderStatusChanged($orderId, 'shipping');
+                } catch (Throwable $mailException) {
+                    error_log($mailException->getMessage());
+                }
+                flash('success', 'Cảm ơn bạn! Đơn hàng đã được xác nhận hoàn tất. Hãy đánh giá sản phẩm để giúp người mua khác nhé.');
+            } else {
+                flash('success', 'Đơn hàng này đã được hoàn tất.');
+            }
+
+            redirect('account?tab=orders&status=review&order=' . (int) $orderId . '&review_prompt=1');
+        } catch (DomainException $exception) {
+            flash('warning', $exception->getMessage());
+            redirect('account?tab=orders&order=' . (int) $orderId);
+        } catch (PDOException | RuntimeException $exception) {
+            error_log($exception->getMessage());
+            flash('danger', 'Không thể xác nhận đơn hàng lúc này. Vui lòng thử lại.');
+            redirect('account?tab=orders&order=' . (int) $orderId);
+        }
+    }
     public function invoice()
     {
         if (empty($_SESSION['user'])) {

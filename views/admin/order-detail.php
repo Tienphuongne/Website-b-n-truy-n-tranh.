@@ -177,7 +177,10 @@ foreach ($items as $item) {
                     <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Khi chuyển sang "Đang giao", vui lòng nhập đơn vị vận chuyển hoặc mã vận đơn.</p>
                 <?php endif; ?>
                 <?php if ($currentStatus === 'picked_up'): ?>
-                    <p style="margin:12px 0 0;color:#555;font-size:13px;">"Lấy hàng thành công" nghĩa là đơn vị vận chuyển/khách đã nhận hàng từ shop. Nếu đã giao tới người nhận, chọn <strong>Đang giao</strong> rồi <strong>Hoàn tất</strong>; nếu khách nhận trực tiếp tại quầy/giao tận tay, có thể chọn <strong>Hoàn tất</strong> ngay.</p>
+                    <p style="margin:12px 0 0;color:#555;font-size:13px;">"Lấy hàng thành công" nghĩa là đơn vị vận chuyển/khách đã nhận hàng từ shop. Hãy chuyển sang <strong>Đang giao</strong> khi bắt đầu giao. Khi khách nhận được hàng, khách sẽ bấm <strong>"Đã nhận hàng"</strong> để hoàn tất đơn.</p>
+                <?php endif; ?>
+                <?php if ($currentStatus === 'shipping'): ?>
+                    <p style="margin:12px 0 0;color:#555;font-size:13px;">Đơn đang giao. Khách hàng sẽ xác nhận <strong>"Đã nhận hàng"</strong> để hoàn tất đơn. Bạn chỉ cần theo dõi mã vận đơn.</p>
                 <?php endif; ?>                <?php if (in_array('completed', $nextStatuses, true) && $paymentMethod === 'cod' && $paymentStatus !== 'paid'): ?>
                     <p style="margin:12px 0 0;color:#8a5a00;font-size:13px;">Lưu ý: đơn COD chưa ghi nhận thanh toán. Khi hoàn tất, hệ thống sẽ tự đánh dấu đã thanh toán.</p>
                 <?php endif; ?>

@@ -365,14 +365,14 @@ class OrderModel extends BaseModel
 
     public static function allowedNextStatuses($currentStatus)
     {
-        // Luồng tuyến tính, dễ quản lý:
-        // Chờ xác nhận -> Chờ lấy hàng -> Đã lấy hàng -> Đang giao -> Hoàn tất
-        // Ngoại lệ: "Đã lấy hàng" có thể Hoàn tất ngay (khách nhận tại quầy/giao tận tay).
+        // Luồng dễ quản lý:
+        // Admin: Chờ xác nhận -> Chờ lấy hàng -> Đã lấy hàng -> Đang giao
+        // Khách hàng: Đang giao/Đã lấy hàng -> xác nhận "Đã nhận hàng" (Hoàn tất)
         $map = [
             'pending' => ['confirmed', 'cancelled'],
             'confirmed' => ['picked_up', 'cancelled'],
-            'picked_up' => ['shipping', 'completed'],
-            'shipping' => ['completed'],
+            'picked_up' => ['shipping'],
+            'shipping' => [],
             'completed' => [],
             'cancelled' => [],
         ];
@@ -655,6 +655,81 @@ class OrderModel extends BaseModel
         }
 
         return $addresses;
+    }
+
+    public function confirmReceivedByCustomer($orderId, $userId, $email = '')
+    {
+        $this->pdo->beginTransaction();
+
+        try {
+            $order = $this->execute(
+                'SELECT id, status, coupon_id, user_id, email FROM orders WHERE id = :id FOR UPDATE',
+                ['id' => (int) $orderId]
+            )->fetch();
+
+            if (!$order) {
+                throw new DomainException('Không tìm thấy đơn hàng.');
+            }
+
+            $belongs = false;
+            if ($userId && (int) ($order['user_id'] ?? 0) === (int) $userId) {
+                $belongs = true;
+            } elseif ($email !== '' && !empty($order['email']) && strtolower((string) $order['email']) === strtolower((string) $email)) {
+                $belongs = true;
+            }
+            if (!$belongs) {
+                throw new DomainException('Bạn không có quyền xác nhận đơn hàng này.');
+            }
+
+            if ((string) $order['status'] === 'completed') {
+                $this->pdo->commit();
+                return false;
+            }
+
+            if (!in_array((string) $order['status'], ['shipping', 'picked_up'], true)) {
+                throw new DomainException('Chỉ có thể xác nhận đã nhận hàng khi đơn đang được giao hoặc đã lấy hàng.');
+            }
+
+            $previousStatus = (string) $order['status'];
+            $this->execute(
+                "UPDATE orders SET status = 'completed' WHERE id = :id",
+                ['id' => (int) $orderId]
+            );
+
+            // COD/chưa ghi nhận thanh toán: khi khách xác nhận đã nhận thì coi như đã thanh toán.
+            $this->execute(
+                "UPDATE payments SET status = 'paid', paid_at = NOW()
+                 WHERE order_id = :id AND status IN ('pending', 'failed')",
+                ['id' => (int) $orderId]
+            );
+
+            $this->pdo->commit();
+
+            try {
+                (new OrderStatusHistoryModel())->add(
+                    (int) $orderId,
+                    'completed',
+                    $previousStatus,
+                    'Khách hàng',
+                    'Khách hàng xác nhận đã nhận hàng.'
+                );
+            } catch (Throwable $historyException) {
+                error_log($historyException->getMessage());
+            }
+
+            try {
+                (new UserNotificationModel())->createForOrderStatus((int) $orderId, $previousStatus, 'completed');
+            } catch (Throwable $notificationException) {
+                error_log($notificationException->getMessage());
+            }
+
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function getForUser($userId, $email = '')
