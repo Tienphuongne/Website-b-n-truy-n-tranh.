@@ -2372,3 +2372,83 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -.03em; }
     font-size: 10px;
     margin-left: 4px;
 }
+
+/* ========== Account address book ========== */
+.address-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 16px 0 24px;
+}
+.address-item {
+  background: #fff;
+  border: 1px solid #ece7e2;
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 4px 14px rgba(17, 17, 17, 0.04);
+}
+.address-item.is-default {
+  border-color: #f0c9b8;
+  box-shadow: 0 6px 18px rgba(192, 57, 43, 0.08);
+}
+.address-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.address-item-head strong {
+  font-size: 15px;
+  color: #1f2937;
+}
+.address-default-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff1ec;
+  color: #c0392b;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.address-item p {
+  margin: 0 0 6px;
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.address-item .address-lines {
+  margin-bottom: 14px;
+}
+.address-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.address-actions form {
+  margin: 0;
+}
+.address-form-title {
+  margin: 8px 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1f2937;
+}
+.address-form {
+  background: #fff;
+  border: 1px solid #ece7e2;
+  border-radius: 14px;
+  padding: 18px;
+}
+.account-form .form-label {
+  font-weight: 600;
+  color: #374151;
+}
+@media (max-width: 640px) {
+  .address-list { grid-template-columns: 1fr; }
+  .address-form { padding: 14px; }
+}
