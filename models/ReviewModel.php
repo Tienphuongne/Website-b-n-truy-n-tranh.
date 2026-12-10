@@ -2,6 +2,28 @@
 
 class ReviewModel extends BaseModel
 {
+    private static $mediaTableEnsured = false;
+
+    private function ensureMediaTable()
+    {
+        if (self::$mediaTableEnsured) {
+            return;
+        }
+
+        $this->execute(
+            "CREATE TABLE IF NOT EXISTS review_media (
+                id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                review_id BIGINT UNSIGNED NOT NULL,
+                media_type ENUM('image', 'video') NOT NULL,
+                file_path VARCHAR(255) NOT NULL,
+                CONSTRAINT fk_review_media_review FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,
+                INDEX idx_review_media_review (review_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+
+        self::$mediaTableEnsured = true;
+    }
+
     public function getApprovedForProduct($productId)
     {
         $reviews = $this->execute(
@@ -101,6 +123,7 @@ class ReviewModel extends BaseModel
             }
 
             if ($media) {
+                $this->ensureMediaTable();
                 $mediaStatement = $this->pdo->prepare(
                     'INSERT INTO review_media (review_id, media_type, file_path)
                      VALUES (:review_id, :media_type, :file_path)'
@@ -155,37 +178,52 @@ class ReviewModel extends BaseModel
             return $reviews;
         }
 
-        $ids = array_map(static function ($review) {
-            return (int) $review['id'];
-        }, $reviews);
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $media = $this->pdo->prepare(
-            "SELECT review_id, media_type, file_path
-             FROM review_media
-             WHERE review_id IN ($placeholders)
-             ORDER BY id"
-        );
-        $media->execute($ids);
+        try {
+            $this->ensureMediaTable();
+            $ids = array_map(static function ($review) {
+                return (int) $review['id'];
+            }, $reviews);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $media = $this->pdo->prepare(
+                "SELECT review_id, media_type, file_path
+                 FROM review_media
+                 WHERE review_id IN ($placeholders)
+                 ORDER BY id"
+            );
+            $media->execute($ids);
 
-        $mediaByReview = [];
-        foreach ($media->fetchAll() as $item) {
-            $mediaByReview[(int) $item['review_id']][] = $item;
+            $mediaByReview = [];
+            foreach ($media->fetchAll() as $item) {
+                $mediaByReview[(int) $item['review_id']][] = $item;
+            }
+            foreach ($reviews as &$review) {
+                $review['media'] = $mediaByReview[(int) $review['id']] ?? [];
+            }
+            unset($review);
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+            foreach ($reviews as &$review) {
+                $review['media'] = $review['media'] ?? [];
+            }
+            unset($review);
         }
-        foreach ($reviews as &$review) {
-            $review['media'] = $mediaByReview[(int) $review['id']] ?? [];
-        }
-        unset($review);
 
         return $reviews;
     }
 
     private function getMediaForReview($reviewId)
     {
-        return $this->execute(
-            'SELECT media_type, file_path FROM review_media
-             WHERE review_id = :review_id ORDER BY id',
-            ['review_id' => (int) $reviewId]
-        )->fetchAll();
+        try {
+            $this->ensureMediaTable();
+            return $this->execute(
+                'SELECT media_type, file_path FROM review_media
+                 WHERE review_id = :review_id ORDER BY id',
+                ['review_id' => (int) $reviewId]
+            )->fetchAll();
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+            return [];
+        }
     }
 
     /**
