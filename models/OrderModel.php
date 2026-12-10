@@ -705,7 +705,7 @@ class OrderModel extends BaseModel
 
             if ((string) $order['status'] === 'completed') {
                 $this->pdo->commit();
-                return false;
+                return null;
             }
 
             if (!in_array((string) $order['status'], ['shipping', 'picked_up'], true)) {
@@ -745,7 +745,7 @@ class OrderModel extends BaseModel
                 error_log($notificationException->getMessage());
             }
 
-            return true;
+            return $previousStatus;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

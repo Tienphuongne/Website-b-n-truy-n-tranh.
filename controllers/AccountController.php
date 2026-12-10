@@ -656,11 +656,11 @@ class AccountController extends BaseController
 
         try {
             $orderModel = new OrderModel();
-            $changed = $orderModel->confirmReceivedByCustomer($orderId, $userId, $userEmail);
+            $previousStatus = $orderModel->confirmReceivedByCustomer($orderId, $userId, $userEmail);
 
-            if ($changed) {
+            if ($previousStatus) {
                 try {
-                    MailService::orderStatusChanged($orderId, 'shipping');
+                    MailService::orderStatusChanged($orderId, (string) $previousStatus);
                 } catch (Throwable $mailException) {
                     error_log($mailException->getMessage());
                 }
