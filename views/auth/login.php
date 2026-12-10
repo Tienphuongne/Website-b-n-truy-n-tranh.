@@ -8,6 +8,23 @@
             <div class="auth-options"><label class="form-check"><input class="form-check-input" type="checkbox" name="remember" value="1"><span class="form-check-label">Ghi nhớ đăng nhập</span></label><a href="<?= e(url('forgot-password')) ?>">Quên mật khẩu?</a></div>
             <button class="btn btn-primary w-100" type="submit">Đăng nhập</button>
         </form>
+        <?php if (defined('APP_DEBUG') && APP_DEBUG): ?>
+            <div class="auth-demo-quick" style="margin-top:14px;padding:12px;border:1px dashed #d7dbe3;border-radius:10px;background:#fafbfc;">
+                <div style="font-size:12px;color:#666;margin-bottom:8px;">Demo nhanh (chỉ hiện ở local/debug):</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <form method="post" action="<?= e(url('login')) ?>" style="margin:0;">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="demo_as" value="admin">
+                        <button class="btn btn-outline-primary btn-sm" type="submit">Vào Admin demo</button>
+                    </form>
+                    <form method="post" action="<?= e(url('login')) ?>" style="margin:0;">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="demo_as" value="customer">
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">Vào Khách demo</button>
+                    </form>
+                </div>
+            </div>
+        <?php endif; ?>
         <p class="auth-switch">Chưa có tài khoản? <a href="<?= e(url('register')) ?>">Đăng ký ngay</a></p>
     </div>
 </section>

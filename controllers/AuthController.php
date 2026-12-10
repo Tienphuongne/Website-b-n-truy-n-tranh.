@@ -8,10 +8,28 @@ class AuthController extends BaseController
             $this->requirePost();
             $login = trim(request_string($_POST, 'login'));
             $password = request_string($_POST, 'password');
+            $demoAs = trim(request_string($_POST, 'demo_as'));
 
             try {
-                $user = $login !== '' ? (new UserModel())->findByLogin($login) : false;
-                if ($user && password_verify($password, $user['password_hash'])) {
+                $user = false;
+                // Chi dung cho demo local/debug: dang nhap nhanh khong can mat khau.
+                if ($demoAs !== '' && defined('APP_DEBUG') && APP_DEBUG) {
+                    $demoMap = [
+                        'admin' => 'demo-admin@example.com',
+                        'customer' => 'demo@example.com',
+                    ];
+                    $demoEmail = $demoMap[$demoAs] ?? '';
+                    if ($demoEmail !== '') {
+                        $user = (new UserModel())->findByLogin($demoEmail);
+                    }
+                }
+
+                if (!$user) {
+                    $user = $login !== '' ? (new UserModel())->findByLogin($login) : false;
+                }
+
+                $passwordOk = $user && $demoAs === '' ? password_verify($password, $user['password_hash']) : ($user && $demoAs !== '' && defined('APP_DEBUG') && APP_DEBUG);
+                if ($user && $passwordOk) {
                     $users = new UserModel();
                     if (request_string($_POST, 'remember') === '1') {
                         $token = bin2hex(random_bytes(32));
