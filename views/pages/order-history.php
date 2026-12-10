@@ -13,8 +13,6 @@ $paymentLabels = [
     'cod' => 'Thanh toán khi nhận hàng (COD)',
     'bank_transfer' => 'Chuyển khoản ngân hàng',
     'vnpay' => 'VNPAY',
-    'momo' => 'MoMo',
-    'card' => 'Thẻ Visa / Master / JCB / Napas',
     'online' => 'Thanh toán online',
 ];
 $paymentStatusLabels = [

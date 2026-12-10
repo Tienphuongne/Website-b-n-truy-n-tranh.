@@ -154,7 +154,7 @@ CREATE TABLE orders (
     address VARCHAR(500) NOT NULL,
     note TEXT NULL,
     coupon_id BIGINT UNSIGNED NULL,
-    payment_method ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online') NOT NULL DEFAULT 'cod',
+    payment_method ENUM('cod', 'bank_transfer', 'vnpay', 'online') NOT NULL DEFAULT 'cod',
     shipping_method ENUM('standard', 'express') NOT NULL DEFAULT 'standard',
     shipping_carrier VARCHAR(100) NULL,
     tracking_code VARCHAR(120) NULL,
@@ -214,7 +214,7 @@ CREATE TABLE cancellation_requests (
 CREATE TABLE payments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     order_id BIGINT UNSIGNED NOT NULL,
-    method ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online') NOT NULL,
+    method ENUM('cod', 'bank_transfer', 'vnpay', 'online') NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     status ENUM('pending', 'paid', 'failed', 'refunded') NOT NULL DEFAULT 'pending',
     transaction_reference VARCHAR(190) NULL,

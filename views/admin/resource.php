@@ -55,8 +55,6 @@ $valueLabels = [
             'cod' => 'COD',
             'bank_transfer' => 'Chuyển khoản',
             'vnpay' => 'VNPAY',
-            'momo' => 'MoMo',
-            'card' => 'Thẻ',
             'online' => 'Online',
         ],
         'payment_status' => [

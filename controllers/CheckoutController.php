@@ -334,7 +334,7 @@ class CheckoutController extends BaseController
         if ($customer['email'] !== '' && !filter_var($customer['email'], FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Email không hợp lệ.';
         }
-        $allowedMethods = ['cod', 'bank_transfer', 'vnpay', 'momo', 'card'];
+        $allowedMethods = ['cod', 'bank_transfer', 'vnpay'];
         if (!in_array($paymentMethod, $allowedMethods, true) || !PaymentService::isAvailable($paymentMethod)) {
             $errors[] = 'Phương thức thanh toán không hợp lệ.';
         }

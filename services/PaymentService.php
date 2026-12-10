@@ -2,7 +2,7 @@
 
 class PaymentService
 {
-    private const ONLINE_METHODS = ['vnpay', 'momo', 'card', 'online'];
+    private const ONLINE_METHODS = ['vnpay', 'online'];
     private const ACCESS_TTL = 3600;
 
     public static function isOnline($method)
@@ -203,8 +203,8 @@ class PaymentService
     }
 
     /**
-     * URL bắt đầu thanh toán. Chỉ VNPay có tích hợp thật; MoMo/thẻ dùng
-     * cổng demo local cho đến khi cấu hình thêm cổng tương ứng.
+     * URL bắt đầu thanh toán. Chỉ VNPay có tích hợp thật; phương thức online khác
+     * (nếu bật) dùng cổng demo local cho đến khi cấu hình thêm cổng tương ứng.
      */
     public static function startUrl(array $order)
     {

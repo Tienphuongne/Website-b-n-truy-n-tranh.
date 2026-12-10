@@ -6,12 +6,12 @@
 -- 1) Cho phép các phương thức thanh toán online đã có trên giao diện checkout.
 ALTER TABLE orders
     MODIFY COLUMN payment_method
-    ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online')
+    ENUM('cod', 'bank_transfer', 'vnpay', 'online')
     NOT NULL DEFAULT 'cod';
 
 ALTER TABLE payments
     MODIFY COLUMN method
-    ENUM('cod', 'bank_transfer', 'vnpay', 'momo', 'card', 'online')
+    ENUM('cod', 'bank_transfer', 'vnpay', 'online')
     NOT NULL;
 
 -- 2) Cột tìm kiếm đã chuẩn hóa (bỏ dấu tiếng Việt) cho sản phẩm/tác giả/NXB.
