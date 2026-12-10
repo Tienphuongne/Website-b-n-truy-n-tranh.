@@ -10,17 +10,19 @@ class PaymentService
         return in_array((string) $method, self::ONLINE_METHODS, true);
     }
 
-    /**
-     * Cổng demo chỉ được phép khi cổng thật tương ứng chưa cấu hình.
-     * Có thể tắt hoàn toàn bằng PAYMENT_DEMO_MODE=0 trong .env.
+        /**
+     * Cong demo chi duoc bat khi duoc cho phep ro rang.
+     * - PAYMENT_DEMO_MODE=0: tat (khuyen nghi production).
+     * - PAYMENT_DEMO_MODE=1: bat (chi dung local/demo).
+     * - auto: chi bat cho local/debug va khi cong that chua cau hinh.
      */
-        public static function demoEnabled($method)
+    public static function demoEnabled($method)
     {
         if (!self::isOnline($method)) {
             return false;
         }
 
-        $mode = defined('PAYMENT_DEMO_MODE') ? strtolower((string) PAYMENT_DEMO_MODE) : 'auto';
+        $mode = defined('PAYMENT_DEMO_MODE') ? strtolower(trim((string) PAYMENT_DEMO_MODE)) : 'auto';
         if (in_array($mode, ['0', 'off', 'false', 'disabled', 'no'], true)) {
             return false;
         }
@@ -28,7 +30,11 @@ class PaymentService
             return true;
         }
 
-        // auto: khong mo phong cong da cau hinh that.
+        // auto: chi cho phep demo tren moi truong debug/local.
+        if (!defined('APP_DEBUG') || !APP_DEBUG) {
+            return false;
+        }
+
         return $method === 'vnpay' ? !self::vnpayConfigured() : true;
     }
 

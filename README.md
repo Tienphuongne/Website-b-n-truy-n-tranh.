@@ -86,6 +86,7 @@ Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF t
 - Đơn **chuyển khoản** hiển thị mã QR demo (VietQR) kèm số tài khoản, số tiền và nội dung `TT DH{id}` ngay sau khi đặt hàng và trong trang tài khoản. Cấu hình tài khoản thật bằng `BANK_TRANSFER_*`; dán `BANK_TRANSFER_QR_IMAGE` để dùng ảnh QR thật và đặt `BANK_TRANSFER_DEMO=0` để ẩn nhãn **MÃ DEMO**.
 - Khi có `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET`, phương thức VNPAY chuyển sang cổng Sandbox thật và xác thực chữ ký ở `payment/vnpay-return` + `payment/vnpay-ipn`.
 - Khi chưa cấu hình VNPAY, cổng VNPAY dùng trang demo tại `payment/gateway`: bấm **Thanh toán thành công** để mô phỏng giao dịch, hoặc **Mô phỏng thất bại** để thử lại.
+- Bảo mật thanh toán: không tin số tiền/trạng thái từ client; xác thực chữ ký VNPay server-side; đối chiếu số tiền; idempotency theo mã giao dịch; chặn cổng demo ngoài môi trường debug (đặt `PAYMENT_DEMO_MODE=0` ở production); ghi log đối soát vào bảng `payment_logs`.
 - Đơn online sau khi thanh toán thành công chuyển sang **Chờ lấy hàng**, ghi nhận `payments.status = paid`, lưu mã giao dịch và gửi email xác nhận thanh toán.
 - Ngay khi khách thanh toán thành công, hệ thống gửi thông báo cho cửa hàng qua `SHOP_NOTIFY_EMAIL` (nhiều địa chỉ cách nhau bằng dấu phẩy; để trống sẽ dùng `MAIL_FROM`). Thông báo luôn được lưu ở **Hộp thư demo** kể cả khi chưa cấu hình email nhận.
 - Khách đã đăng nhập có nút **Thanh toán ngay** cho đơn online chưa thanh toán trong trang tài khoản.

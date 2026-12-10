@@ -1484,47 +1484,130 @@ class OrderModel extends BaseModel
         return $order ?: null;
     }
 
-    /**
-     * Ghi nhận kết quả thanh toán online. Idempotent: gọi lại nhiều lần
-     * (VNPay IPN + return URL) không làm thay đổi trạng thái sai.
-     * Trả về true nếu đây là lần đầu ghi nhận thanh toán thành công.
-     */
-    public function markPaymentResult($orderId, $paid, $reference = '', $actor = 'Cổng thanh toán')
+    private function ensurePaymentLogsTable()
     {
+        static $ready = false;
+        if ($ready) {
+            return;
+        }
+        $this->execute(
+            "CREATE TABLE IF NOT EXISTS payment_logs (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                order_id INT UNSIGNED NOT NULL,
+                gateway VARCHAR(30) NOT NULL,
+                action VARCHAR(40) NOT NULL,
+                amount DECIMAL(12,2) NULL,
+                transaction_reference VARCHAR(190) NULL,
+                signature_valid TINYINT(1) NULL,
+                result_status VARCHAR(30) NULL,
+                message VARCHAR(255) NULL,
+                ip_address VARCHAR(64) NULL,
+                payload_excerpt TEXT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_payment_logs_order (order_id),
+                INDEX idx_payment_logs_ref (transaction_reference)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+        $ready = true;
+    }
+
+    public function logPaymentEvent($orderId, $gateway, $action, array $context = [])
+    {
+        try {
+            $this->ensurePaymentLogsTable();
+            $this->execute(
+                "INSERT INTO payment_logs
+                    (order_id, gateway, action, amount, transaction_reference, signature_valid, result_status, message, ip_address, payload_excerpt, created_at)
+                 VALUES
+                    (:order_id, :gateway, :action, :amount, :transaction_reference, :signature_valid, :result_status, :message, :ip_address, :payload_excerpt, NOW())",
+                [
+                    'order_id' => (int) $orderId,
+                    'gateway' => limit_text((string) $gateway, 30),
+                    'action' => limit_text((string) $action, 40),
+                    'amount' => isset($context['amount']) ? (float) $context['amount'] : null,
+                    'transaction_reference' => (($context['transaction_reference'] ?? '') !== '') ? limit_text((string) $context['transaction_reference'], 190) : null,
+                    'signature_valid' => array_key_exists('signature_valid', $context) ? ($context['signature_valid'] ? 1 : 0) : null,
+                    'result_status' => (($context['result_status'] ?? '') !== '') ? limit_text((string) $context['result_status'], 30) : null,
+                    'message' => (($context['message'] ?? '') !== '') ? limit_text((string) $context['message'], 255) : null,
+                    'ip_address' => limit_text((string) ($context['ip_address'] ?? ($_SERVER['REMOTE_ADDR'] ?? '')), 64),
+                    'payload_excerpt' => (($context['payload_excerpt'] ?? '') !== '') ? limit_text((string) $context['payload_excerpt'], 2000) : null,
+                ]
+            );
+        } catch (Throwable $e) {
+            error_log('payment log failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ghi nhan ket qua thanh toan online (idempotent, co kiem tra so tien/phuong thuc/ma giao dich).
+     */
+    public function markPaymentResult($orderId, $paid, $reference = '', $actor = 'Cong thanh toan', $expectedMethod = '', $expectedAmount = null)
+    {
+        $reference = trim((string) $reference);
         $this->pdo->beginTransaction();
         try {
             $order = $this->execute(
-                'SELECT id, status FROM orders WHERE id = :id FOR UPDATE',
+                'SELECT id, status, payment_method, total_amount FROM orders WHERE id = :id FOR UPDATE',
                 ['id' => (int) $orderId]
             )->fetch();
             if (!$order) {
-                throw new DomainException('Không tìm thấy đơn hàng.');
+                throw new DomainException('Khong tim thay don hang.');
             }
             if ($order['status'] === 'cancelled') {
-                throw new DomainException('Đơn hàng đã hủy, không thể ghi nhận thanh toán.');
+                throw new DomainException('Don hang da huy, khong the ghi nhan thanh toan.');
+            }
+
+            $orderMethod = (string) ($order['payment_method'] ?? '');
+            if ($expectedMethod !== '' && $orderMethod !== (string) $expectedMethod) {
+                throw new DomainException('Phuong thuc thanh toan khong khop voi don hang.');
+            }
+            if ($expectedAmount !== null && abs((float) $order['total_amount'] - (float) $expectedAmount) > 0.01) {
+                throw new DomainException('So tien thanh toan khong khop voi don hang.');
             }
 
             $payment = $this->execute(
-                'SELECT id, status FROM payments
+                'SELECT id, status, method, amount, transaction_reference FROM payments
                  WHERE order_id = :order_id ORDER BY id DESC LIMIT 1 FOR UPDATE',
                 ['order_id' => (int) $orderId]
             )->fetch();
             if (!$payment) {
-                throw new DomainException('Không tìm thấy giao dịch thanh toán của đơn hàng.');
+                throw new DomainException('Khong tim thay giao dich thanh toan cua don hang.');
+            }
+            if ($expectedMethod !== '' && (string) ($payment['method'] ?? '') !== (string) $expectedMethod) {
+                throw new DomainException('Phuong thuc thanh toan khong khop.');
+            }
+            if ($expectedAmount !== null && abs((float) $payment['amount'] - (float) $expectedAmount) > 0.01) {
+                throw new DomainException('So tien thanh toan khong khop.');
             }
 
             $newlyPaid = false;
             $statusAdvanced = false;
             if ($paid) {
-                if ($payment['status'] === 'paid') {
+                if (($payment['status'] ?? '') === 'paid') {
+                    $existingRef = trim((string) ($payment['transaction_reference'] ?? ''));
+                    if ($reference !== '' && $existingRef !== '' && !hash_equals($existingRef, $reference)) {
+                        $this->pdo->rollBack();
+                        throw new DomainException('Don hang da duoc thanh toan voi ma giao dich khac.');
+                    }
                     $this->pdo->commit();
-
                     return false;
                 }
-                if (!in_array($payment['status'], ['pending', 'failed'], true)) {
+                if (!in_array((string) ($payment['status'] ?? ''), ['pending', 'failed'], true)) {
                     $this->pdo->commit();
-
                     return false;
+                }
+
+                if ($reference !== '') {
+                    $dup = $this->execute(
+                        "SELECT p.id, p.order_id FROM payments p
+                         WHERE p.transaction_reference = :ref AND p.status = 'paid' AND p.order_id <> :order_id
+                         LIMIT 1 FOR UPDATE",
+                        ['ref' => limit_text($reference, 190), 'order_id' => (int) $orderId]
+                    )->fetch();
+                    if ($dup) {
+                        $this->pdo->rollBack();
+                        throw new DomainException('Ma giao dich da duoc ghi nhan cho don hang khac.');
+                    }
                 }
 
                 $update = $this->execute(
@@ -1544,10 +1627,13 @@ class OrderModel extends BaseModel
                         ['id' => (int) $orderId]
                     );
                 }
-            } elseif ($payment['status'] === 'pending') {
+            } elseif (($payment['status'] ?? '') === 'pending') {
                 $this->execute(
-                    "UPDATE payments SET status = 'failed' WHERE id = :id",
-                    ['id' => (int) $payment['id']]
+                    "UPDATE payments SET status = 'failed', transaction_reference = COALESCE(transaction_reference, :reference) WHERE id = :id",
+                    [
+                        'id' => (int) $payment['id'],
+                        'reference' => $reference !== '' ? limit_text($reference, 190) : null,
+                    ]
                 );
             }
 
@@ -1560,7 +1646,7 @@ class OrderModel extends BaseModel
                         'confirmed',
                         'pending',
                         $actor,
-                        'Ghi nhận thanh toán thành công.'
+                        'Ghi nhan thanh toan thanh cong.' . ($reference !== '' ? ' Ma GD: ' . limit_text($reference, 190) : '')
                     );
                 } catch (Throwable $historyException) {
                     error_log($historyException->getMessage());
@@ -1575,11 +1661,24 @@ class OrderModel extends BaseModel
                 }
             }
 
+            $this->logPaymentEvent((int) $orderId, $orderMethod ?: 'payment', $paid ? 'paid' : 'failed', [
+                'amount' => (float) ($order['total_amount'] ?? 0),
+                'transaction_reference' => $reference,
+                'result_status' => $paid ? ($newlyPaid ? 'paid' : 'already_paid') : 'failed',
+                'message' => $paid ? ($newlyPaid ? 'Payment confirmed' : 'Payment already confirmed') : 'Payment failed',
+            ]);
+
             return $newlyPaid;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            $this->logPaymentEvent((int) $orderId, $expectedMethod !== '' ? $expectedMethod : 'payment', 'error', [
+                'amount' => $expectedAmount,
+                'transaction_reference' => $reference,
+                'result_status' => 'error',
+                'message' => $exception->getMessage(),
+            ]);
             throw $exception;
         }
     }
