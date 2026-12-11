@@ -8,6 +8,7 @@
     $demoQrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data=' . rawurlencode($demoPayload);
     $methodNames = [
         'vnpay' => 'VNPAY',
+        'sepay' => 'SePay',
         'online' => 'Thanh toán online',
     ];
     $walletName = $methodNames[$method] ?? PaymentService::label($method);
@@ -74,7 +75,7 @@
             <ul class="text-muted">
                 <li>Thanh toán thành công: đơn chuyển sang <strong>Chờ lấy hàng</strong> và ghi nhận đã thanh toán.</li>
                 <li>Thất bại: đơn giữ nguyên <strong>Chờ xác nhận</strong> để bạn thử lại.</li>
-                <li>Hỗ trợ demo cho: <strong>VNPAY</strong> (và phương thức online demo khác nếu được bật).</li>
+                <li>Hỗ trợ demo cho: <strong>SePay</strong> (và phương thức online demo khác nếu được bật).</li>
             </ul>
             <a class="btn btn-outline-primary w-100" href="<?= e(url('checkout?success=' . $orderId . '&token=' . rawurlencode($paymentToken ?? ''))) ?>">Quay lại đơn hàng</a>
         </aside>

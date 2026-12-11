@@ -81,6 +81,15 @@ unset($fallbackModels);
 // Môi trường chạy: đặt APP_ENV=local để hiển thị link đặt lại mật khẩu trên màn hình
 // khi chưa cấu hình email. Production luôn gửi link qua email.
 define('APP_ENV', strtolower(getenv('APP_ENV') ?: 'production'));
+// Debug bật mặc định ở môi trường local (không phải production), có thể ghi đè bằng APP_DEBUG=0/1.
+$appDebug = getenv('APP_DEBUG');
+if ($appDebug === false || $appDebug === '') {
+    $appDebug = APP_ENV !== 'production';
+} else {
+    $appDebug = !in_array(strtolower((string) $appDebug), ['0', 'off', 'false', 'no', 'disabled'], true);
+}
+define('APP_DEBUG', (bool) $appDebug);
+unset($appDebug);
 define('MAIL_FROM', getenv('MAIL_FROM') ?: '');
 // Email nhận thông báo khi khách thanh toán thành công. Có thể nhập nhiều địa chỉ
 // cách nhau bằng dấu phẩy. Để trống sẽ dùng MAIL_FROM, hoặc chỉ lưu vào Hộp thư demo.
@@ -95,12 +104,22 @@ define('BANK_TRANSFER_ACCOUNT_NAME', getenv('BANK_TRANSFER_ACCOUNT_NAME') ?: 'TR
 // Dán URL/đường dẫn ảnh QR thật vào đây để thay QR tự tạo. Để trống để tự tạo từ thông tin trên.
 define('BANK_TRANSFER_QR_IMAGE', getenv('BANK_TRANSFER_QR_IMAGE') ?: '');
 // Đặt 0 khi đã dùng thông tin thật để ẩn nhãn "MÃ DEMO".
-define('BANK_TRANSFER_DEMO', strtolower(getenv('BANK_TRANSFER_DEMO') ?: '1'));
+$bankTransferDemo = getenv('BANK_TRANSFER_DEMO');
+define('BANK_TRANSFER_DEMO', strtolower($bankTransferDemo !== false ? $bankTransferDemo : '1'));
+unset($bankTransferDemo);
 
-// Cổng thanh toán online VNPay. Để trống hai biến đầu để chạy cổng demo local.
 // Thanh toán demo: auto (chỉ bật khi cổng thật chưa cấu hình), 1 (bật), 0 (tắt).
-define('PAYMENT_DEMO_MODE', strtolower(getenv('PAYMENT_DEMO_MODE') ?: 'auto'));
-define('VNPAY_TMN_CODE', getenv('VNPAY_TMN_CODE') ?: '');
-define('VNPAY_HASH_SECRET', getenv('VNPAY_HASH_SECRET') ?: '');
-define('VNPAY_URL', getenv('VNPAY_URL') ?: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
-define('VNPAY_RETURN_URL', getenv('VNPAY_RETURN_URL') ?: '');
+$paymentDemoMode = getenv('PAYMENT_DEMO_MODE');
+define('PAYMENT_DEMO_MODE', strtolower($paymentDemoMode !== false ? $paymentDemoMode : 'auto'));
+unset($paymentDemoMode);
+
+// Cổng thanh toán SePay (SDK chính thức sepay/sepay-pg).
+// Để trống hai biến đầu để giữ phương thức SePay ở chế độ demo local.
+define('SEPAY_MERCHANT_ID', getenv('SEPAY_MERCHANT_ID') ?: '');
+define('SEPAY_SECRET_KEY', getenv('SEPAY_SECRET_KEY') ?: '');
+// sandbox (mặc định) hoặc production.
+define('SEPAY_ENVIRONMENT', strtolower(getenv('SEPAY_ENVIRONMENT') ?: 'sandbox') === 'production' ? 'production' : 'sandbox');
+// Phương thức SePay hiển thị trên cổng: để trống = tất cả, hoặc CARD / BANK_TRANSFER / NAPAS_BANK_TRANSFER.
+define('SEPAY_PAYMENT_METHOD', strtoupper(trim(getenv('SEPAY_PAYMENT_METHOD') ?: '')));
+// Khóa xác thực IPN (header X-Secret-Key). Để trống sẽ dùng SEPAY_SECRET_KEY.
+define('SEPAY_IPN_SECRET', getenv('SEPAY_IPN_SECRET') ?: (getenv('SEPAY_SECRET_KEY') ?: ''));

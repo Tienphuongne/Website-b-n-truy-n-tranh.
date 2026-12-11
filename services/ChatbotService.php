@@ -271,7 +271,13 @@ class ChatbotService
 
     private function paymentLabel(string $method): string
     {
-        return $method === 'bank_transfer' ? 'Chuyển khoản' : 'COD';
+        $labels = [
+            'bank_transfer' => 'Chuyển khoản',
+            'vnpay' => 'VNPAY',
+            'sepay' => 'SePay',
+        ];
+
+        return $labels[$method] ?? 'COD';
     }
 
     // ------------------------------------------------------------------

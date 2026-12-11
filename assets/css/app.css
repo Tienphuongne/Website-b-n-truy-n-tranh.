@@ -254,7 +254,7 @@ img.brand-mark { background: transparent; border-radius: 0; object-fit: contain;
 .payment-option-content { align-items: flex-start; display: flex; gap: 12px; flex: 1; }
 .payment-icon { align-items: center; background: #f6f5f3; border-radius: 9px; color: #555; display: inline-flex; flex: 0 0 auto; font-size: 16px; font-weight: 700; height: 38px; justify-content: center; min-width: 50px; padding: 0 8px; }
 .payment-option:has(input:checked) .payment-icon { background: #fff; box-shadow: 0 2px 6px rgba(240,90,53,.1); }
-.payment-icon-vnpay { background: #e8f1ff; color: #1a56db; font-size: 11px; letter-spacing: .02em; }
+.payment-icon-sepay { background: #e6f7f4; color: #0b7a68; font-size: 11px; letter-spacing: .02em; }
 .payment-icon-momo { background: #fde8f0; color: #d82d8b; font-size: 12px; }
 .payment-option strong, .payment-option small { display: block; }
 .payment-option strong { font-size: 12px; font-weight: 700; line-height: 1.35; }

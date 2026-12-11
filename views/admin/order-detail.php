@@ -15,6 +15,7 @@ $paymentLabels = [
     'cod' => 'Thanh toán khi nhận hàng (COD)',
     'bank_transfer' => 'Chuyển khoản ngân hàng qua mã QR',
     'vnpay' => 'VNPAY',
+    'sepay' => 'SePay',
 ];
 $paymentStatus = (string) ($order['payment_status'] ?? 'pending');
 $paymentStatusLabels = [

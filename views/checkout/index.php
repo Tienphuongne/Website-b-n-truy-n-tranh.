@@ -154,7 +154,7 @@
                     $paymentMethods = [
                         ['value' => 'cod', 'icon' => '💵', 'icon_class' => '', 'name' => 'Thanh toán khi nhận hàng (COD)', 'desc' => 'Thanh toán trực tiếp khi nhận được truyện.'],
                         ['value' => 'bank_transfer', 'icon' => '🏦', 'icon_class' => '', 'name' => 'Chuyển khoản ngân hàng qua mã QR', 'desc' => 'Mã QR và thông tin chuyển khoản hiển thị ngay sau khi đặt hàng.'],
-                        ['value' => 'vnpay', 'icon' => 'VNPAY', 'icon_class' => 'payment-icon-vnpay', 'name' => 'VNPAY', 'desc' => PaymentService::vnpayConfigured() ? 'Thanh toán nhanh qua cổng VNPAY.' : 'Cổng VNPAY (demo khi chưa cấu hình).'],
+                        ['value' => 'sepay', 'icon' => 'SePay', 'icon_class' => 'payment-icon-sepay', 'name' => 'SePay - Chuyển khoản QR (VietQR)', 'desc' => PaymentService::sepayConfigured() ? 'Mã QR chuyển khoản hiển thị ngay sau khi đặt hàng, tự động xác nhận thanh toán.' : 'Cổng SePay (demo khi chưa cấu hình).'],
                     ];
                     $postedPayment = strtolower(trim((string) ($_POST['payment_method'] ?? 'cod')));
                     $selectedPayment = in_array($postedPayment, array_column($paymentMethods, 'value'), true) ? $postedPayment : 'cod';

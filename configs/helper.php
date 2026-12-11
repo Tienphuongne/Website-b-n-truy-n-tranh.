@@ -336,7 +336,12 @@ if (!function_exists('absolute_url')) {
             return $link;
         }
 
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $forwardedProto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+        if ($forwardedProto === 'https') {
+            $scheme = 'https';
+        } else {
+            $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        }
 
         return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $link;
     }

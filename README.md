@@ -5,7 +5,7 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
 ## Chạy dự án
 
 1. Cấu hình Apache để thư mục dự án là document root và bật `mod_rewrite`/AllowOverride để dùng `.htaccess`.
-2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql`, `20261203_online_payment_cart_search.sql`, `20261206_add_user_notifications.sql`, `20261207_add_order_status_history.sql` và `20261208_customer_experience.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
+2. Tạo database và các bảng bằng cách import `database/schema.sql` vào MySQL. Với database đã có từ phiên bản cũ, chỉ chạy các migration chưa áp dụng theo thứ tự: `20261121_create_return_requests.sql`, `20261128_add_notifications.sql`, `20261128_add_order_cancellation_workflow.sql`, `20261128_allow_return_request_cancellation.sql`, `20261128_create_review_media.sql`, `20261203_online_payment_cart_search.sql`, `20261206_add_user_notifications.sql`, `20261207_add_order_status_history.sql`, `20261208_customer_experience.sql` và `20261211_add_sepay_payment.sql`. Sau migration cuối, chạy `php database/backfill_search.php` để điền cột tìm kiếm không dấu cho dữ liệu đang có. Không import lại schema lên database đang có dữ liệu.
 3. Mỗi máy tạo file `.env` riêng bằng cách sao chép `.env.example` (PowerShell: `Copy-Item .env.example .env`), rồi cấu hình biến môi trường cho tiến trình PHP:
 
    ```text
@@ -20,11 +20,13 @@ Website bán truyện tranh dùng PHP 8+, MySQL, PDO và Bootstrap 5. Cấu trú
    AI_MODEL_FALLBACKS=gemini-3.1-flash-lite,gemini-flash-latest
    APP_ENV=local
    # MAIL_FROM=support@example.com
-   # VNPAY_TMN_CODE=
-   # VNPAY_HASH_SECRET=
-   # VNPAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
-   # VNPAY_RETURN_URL=
+   # SEPAY_MERCHANT_ID=
+   # SEPAY_SECRET_KEY=
+   # SEPAY_ENVIRONMENT=sandbox
+   # SEPAY_PAYMENT_METHOD=BANK_TRANSFER
    ```
+
+   Cổng thanh toán SePay dùng SDK chính thức `sepay/sepay-pg`. Sau khi clone, chạy `composer install` (cần PHP có `ext-curl`/`ext-json`) để tạo thư mục `vendor/`. Nếu chưa cài SDK hoặc chưa cấu hình `SEPAY_MERCHANT_ID`/`SEPAY_SECRET_KEY`, phương thức SePay tự chuyển sang chế độ demo local và không gọi cổng thật.
 
    Các biến môi trường do Apache/hệ điều hành cung cấp được ưu tiên hơn `.env`. `.htaccess` không đặt sẵn thông tin MySQL; do đó `.env` được dùng nếu Apache không khai báo các biến này. Không đẩy `.env` hoặc API key thật lên Git.
 
@@ -82,11 +84,11 @@ Trang admin được bảo vệ bằng role `admin`. Các form POST dùng CSRF t
 
 ### Thanh toán online
 
-- Checkout hỗ trợ COD, chuyển khoản và VNPAY.
+- Checkout hỗ trợ COD, chuyển khoản và SePay.
 - Đơn **chuyển khoản** hiển thị mã QR demo (VietQR) kèm số tài khoản, số tiền và nội dung `TT DH{id}` ngay sau khi đặt hàng và trong trang tài khoản. Cấu hình tài khoản thật bằng `BANK_TRANSFER_*`; dán `BANK_TRANSFER_QR_IMAGE` để dùng ảnh QR thật và đặt `BANK_TRANSFER_DEMO=0` để ẩn nhãn **MÃ DEMO**.
-- Khi có `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET`, phương thức VNPAY chuyển sang cổng Sandbox thật và xác thực chữ ký ở `payment/vnpay-return` + `payment/vnpay-ipn`.
-- Khi chưa cấu hình VNPAY, cổng VNPAY dùng trang demo tại `payment/gateway`: bấm **Thanh toán thành công** để mô phỏng giao dịch, hoặc **Mô phỏng thất bại** để thử lại.
-- Bảo mật thanh toán: không tin số tiền/trạng thái từ client; xác thực chữ ký VNPay server-side; đối chiếu số tiền; idempotency theo mã giao dịch; chặn cổng demo ngoài môi trường debug (đặt `PAYMENT_DEMO_MODE=0` ở production); ghi log đối soát vào bảng `payment_logs`.
+- Phương thức **SePay** dùng SDK chính thức `sepay/sepay-pg` (`SePayClient` + `CheckoutBuilder`) để tạo form checkout có chữ ký. Cấu hình `SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY`, `SEPAY_ENVIRONMENT` (`sandbox`/`production`); `SEPAY_PAYMENT_METHOD=BANK_TRANSFER` để mở thẳng trang QR VietQR, hoặc `CARD`/`NAPAS_BANK_TRANSFER`. Trang `payment/sepay` tự động gửi form sang SePay ngay khi mở nên khách thấy mã QR luôn, không phải bấm thêm. Khi khách quay về, hệ thống xác minh lại đơn qua API SePay tại `payment/sepay-return`; IPN `payment/sepay-ipn` nhận thông báo server-to-server, kiểm tra header `X-Secret-Key`, đối chiếu số tiền và mã hóa đơn trước khi ghi nhận thanh toán.
+- Khi thử SePay Sandbox, đặt **IPN URL** trong SePay Dashboard thành `https://<domain-cong-khai>/payment/sepay-ipn` (local có thể dùng cloudflared/ngrok/serveo) và nhập đúng `SEPAY_IPN_SECRET`. Trên trang Sandbox có nút **Giả lập thanh toán** để thử toàn bộ luồng mà không cần chuyển tiền thật.
+- Bảo mật thanh toán: không tin số tiền/trạng thái từ client; xác thực lại giao dịch SePay server-side; đối chiếu số tiền; idempotency theo mã giao dịch; chặn cổng demo ngoài môi trường debug (đặt `PAYMENT_DEMO_MODE=0` ở production); ghi log đối soát vào bảng `payment_logs`.
 - Đơn online sau khi thanh toán thành công chuyển sang **Chờ lấy hàng**, ghi nhận `payments.status = paid`, lưu mã giao dịch và gửi email xác nhận thanh toán.
 - Ngay khi khách thanh toán thành công, hệ thống gửi thông báo cho cửa hàng qua `SHOP_NOTIFY_EMAIL` (nhiều địa chỉ cách nhau bằng dấu phẩy; để trống sẽ dùng `MAIL_FROM`). Thông báo luôn được lưu ở **Hộp thư demo** kể cả khi chưa cấu hình email nhận.
 - Khách đã đăng nhập có nút **Thanh toán ngay** cho đơn online chưa thanh toán trong trang tài khoản.

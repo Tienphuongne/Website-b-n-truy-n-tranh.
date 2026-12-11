@@ -50,6 +50,7 @@
                     'cod' => 'Thanh toán khi nhận hàng (COD)',
                     'bank_transfer' => 'Chuyển khoản ngân hàng',
                     'vnpay' => 'VNPAY',
+                    'sepay' => 'SePay',
                     'online' => 'Thanh toán online',
                 ];
                 $formatOrderDate = static function ($value) {

@@ -18,6 +18,12 @@ $root = __DIR__ . DIRECTORY_SEPARATOR;
 require_once $root . 'configs/env.php';
 require_once $root . 'configs/helper.php';
 
+// Thư viện Composer (SePay SDK, Guzzle...). Chạy `composer install` trước khi dùng SePay.
+$vendorAutoload = $root . 'vendor/autoload.php';
+if (is_readable($vendorAutoload)) {
+    require_once $vendorAutoload;
+}
+
 spl_autoload_register(function ($class) {
     if (!preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', $class)) {
         return;

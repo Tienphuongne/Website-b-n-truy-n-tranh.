@@ -1,0 +1,15 @@
+{
+    "name": "truyenthuvi/website-ban-truyen-tranh",
+    "description": "Website bán truyện tranh - PHP MVC (TruyenThuVi)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=7.4",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "sepay/sepay-pg": "^1.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

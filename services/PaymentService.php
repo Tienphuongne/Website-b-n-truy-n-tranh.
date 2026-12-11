@@ -2,7 +2,7 @@
 
 class PaymentService
 {
-    private const ONLINE_METHODS = ['vnpay', 'online'];
+    private const ONLINE_METHODS = ['sepay', 'online'];
     private const ACCESS_TTL = 3600;
 
     public static function isOnline($method)
@@ -35,7 +35,11 @@ class PaymentService
             return false;
         }
 
-        return $method === 'vnpay' ? !self::vnpayConfigured() : true;
+        if ($method === 'sepay') {
+            return !self::sepayConfigured();
+        }
+
+        return true;
     }
 
     public static function isAvailable($method)
@@ -47,7 +51,7 @@ class PaymentService
         if (!self::isOnline($method)) {
             return false;
         }
-        if ($method === 'vnpay' && self::vnpayConfigured()) {
+        if ($method === 'sepay' && self::sepayConfigured()) {
             return true;
         }
         return self::demoEnabled($method);
@@ -59,7 +63,7 @@ class PaymentService
         if (!self::isOnline($method)) {
             return false;
         }
-        if ($method === 'vnpay' && self::vnpayConfigured()) {
+        if ($method === 'sepay' && self::sepayConfigured()) {
             return false;
         }
         return self::demoEnabled($method);
@@ -203,101 +207,177 @@ class PaymentService
         return MailService::paymentLabel($method);
     }
 
-    public static function vnpayConfigured()
+    /**
+     * SePay chi kha dung khi da cau hinh merchant/secret va da cai SDK qua Composer.
+     */
+    public static function sepayConfigured()
     {
-        return VNPAY_TMN_CODE !== '' && VNPAY_HASH_SECRET !== '';
+        return defined('SEPAY_MERCHANT_ID')
+            && defined('SEPAY_SECRET_KEY')
+            && SEPAY_MERCHANT_ID !== ''
+            && SEPAY_SECRET_KEY !== ''
+            && class_exists('\\SePay\\SePayClient')
+            && class_exists('\\SePay\\Builders\\CheckoutBuilder');
+    }
+
+    public static function sepayEnvironment()
+    {
+        $environment = defined('SEPAY_ENVIRONMENT') ? strtolower((string) SEPAY_ENVIRONMENT) : 'sandbox';
+
+        if ($environment === 'production' && class_exists('\\SePay\\SePayClient')) {
+            return \SePay\SePayClient::ENVIRONMENT_PRODUCTION;
+        }
+
+        return 'sandbox';
     }
 
     /**
-     * URL bắt đầu thanh toán. Chỉ VNPay có tích hợp thật; phương thức online khác
-     * (nếu bật) dùng cổng demo local cho đến khi cấu hình thêm cổng tương ứng.
+     * Ma hoa don gui sang SePay. On dinh theo don hang de doi soat IPN.
      */
-    public static function startUrl(array $order)
+    public static function sepayInvoiceNumber($orderId)
     {
-        $orderId = (int) ($order['id'] ?? 0);
-        $method = (string) ($order['payment_method'] ?? '');
-
-        if ($method === 'vnpay' && self::vnpayConfigured()) {
-            return self::vnpayUrl(
-                $orderId,
-                (float) ($order['total_amount'] ?? 0),
-                'Thanh toan don hang #' . $orderId
-            );
-        }
-
-        return url('payment/gateway?order=' . $orderId);
+        return 'DH' . (int) $orderId;
     }
 
-    public static function vnpayUrl($orderId, $amount, $orderInfo)
+    public static function orderIdFromSepayInvoice($invoice)
     {
-        $returnUrl = VNPAY_RETURN_URL !== '' ? VNPAY_RETURN_URL : absolute_url('payment/vnpay-return');
-        $params = [
-            'vnp_Version' => '2.1.0',
-            'vnp_Command' => 'pay',
-            'vnp_TmnCode' => VNPAY_TMN_CODE,
-            'vnp_Amount' => (string) max(0, (int) round((float) $amount * 100)),
-            'vnp_CurrCode' => 'VND',
-            'vnp_TxnRef' => (int) $orderId . '-' . time() . '-' . bin2hex(random_bytes(3)),
-            'vnp_OrderInfo' => self::asciiText($orderInfo),
-            'vnp_OrderType' => 'other',
-            'vnp_Locale' => 'vn',
-            'vnp_ReturnUrl' => $returnUrl,
-            'vnp_IpAddr' => self::clientIp(),
-            'vnp_CreateDate' => date('YmdHis'),
-        ];
-        ksort($params);
-
-        $hashData = self::buildQuery($params);
-        $secureHash = hash_hmac('sha512', $hashData, VNPAY_HASH_SECRET);
-        $base = rtrim(VNPAY_URL, '?&');
-
-        return $base . '?' . $hashData . '&vnp_SecureHash=' . $secureHash;
-    }
-
-    /**
-     * Kiểm tra chữ ký VNPay trả về. Trả về mảng tham số nếu hợp lệ, null nếu sai.
-     */
-    public static function verifyVnpay(array $params)
-    {
-        if (!self::vnpayConfigured()) {
-            return null;
-        }
-        $secureHash = (string) ($params['vnp_SecureHash'] ?? '');
-        if ($secureHash === '') {
-            return null;
-        }
-        if ((string) ($params['vnp_TmnCode'] ?? '') !== VNPAY_TMN_CODE) {
-            return null;
-        }
-
-        unset($params['vnp_SecureHash'], $params['vnp_SecureHashType']);
-        ksort($params);
-        $expected = hash_hmac('sha512', self::buildQuery($params), VNPAY_HASH_SECRET);
-
-        return hash_equals($expected, $secureHash) ? $params : null;
-    }
-
-    public static function orderIdFromTxnRef($txnRef)
-    {
-        $txnRef = (string) $txnRef;
-        if (preg_match('/^(\d+)/', $txnRef, $matches)) {
+        if (preg_match('/^DH(\d+)$/i', trim((string) $invoice), $matches)) {
             return (int) $matches[1];
         }
 
         return 0;
     }
 
-    private static function buildQuery(array $params)
+    public static function sepayIpnSecret()
     {
-        $pairs = [];
-        foreach ($params as $key => $value) {
-            if ($value === '' || $value === null) {
-                continue;
-            }
-            $pairs[] = urlencode((string) $key) . '=' . urlencode((string) $value);
+        $secret = defined('SEPAY_IPN_SECRET') ? trim((string) SEPAY_IPN_SECRET) : '';
+        if ($secret === '' && defined('SEPAY_SECRET_KEY')) {
+            $secret = trim((string) SEPAY_SECRET_KEY);
         }
 
-        return implode('&', $pairs);
+        return $secret;
+    }
+
+    private static function sepayClient()
+    {
+        return new \SePay\SePayClient(
+            SEPAY_MERCHANT_ID,
+            SEPAY_SECRET_KEY,
+            self::sepayEnvironment(),
+            ['timeout' => 20, 'retry_attempts' => 1]
+        );
+    }
+
+    /**
+     * Tao form checkout SePay bang SDK chinh thuc. Tra ve HTML de view hien thi.
+     */
+    public static function sepayCheckoutFormHtml(array $order, $token = '', array $formAttributes = [])
+    {
+        if (!self::sepayConfigured()) {
+            throw new RuntimeException('Cong thanh toan SePay chua duoc cau hinh.');
+        }
+
+        $orderId = (int) ($order['id'] ?? 0);
+        $amount = max(0, (int) round((float) ($order['total_amount'] ?? 0)));
+        if ($orderId < 1 || $amount < 1) {
+            throw new RuntimeException('Don hang khong hop le de thanh toan SePay.');
+        }
+
+        if ($token === '' || !self::verifyAccessToken((string) $token, $orderId)) {
+            $token = self::accessToken($orderId, $order['user_id'] ?? null, 86400);
+        }
+        $returnQuery = 'order=' . $orderId . '&token=' . rawurlencode((string) $token);
+
+        $builder = \SePay\Builders\CheckoutBuilder::make()
+            ->currency('VND')
+            ->orderAmount($amount)
+            ->operation('PURCHASE')
+            ->orderInvoiceNumber(self::sepayInvoiceNumber($orderId))
+            ->orderDescription(self::asciiText('Thanh toan don hang #' . $orderId))
+            ->successUrl(absolute_url('payment/sepay-return?' . $returnQuery . '&result=success'))
+            ->errorUrl(absolute_url('payment/sepay-return?' . $returnQuery . '&result=error'))
+            ->cancelUrl(absolute_url('payment/sepay-return?' . $returnQuery . '&result=cancel'));
+
+        $paymentMethod = defined('SEPAY_PAYMENT_METHOD') ? strtoupper(trim((string) SEPAY_PAYMENT_METHOD)) : '';
+        if (in_array($paymentMethod, ['CARD', 'BANK_TRANSFER', 'NAPAS_BANK_TRANSFER'], true)) {
+            $builder->paymentMethod($paymentMethod);
+        }
+
+        $checkoutData = $builder->build();
+
+        return self::sepayClient()->checkout()->generateFormHtml(
+            $checkoutData,
+            self::sepayEnvironment(),
+            array_merge([
+                'id' => 'sepay-checkout-form',
+                'class' => 'sepay-checkout-form',
+            ], $formAttributes)
+        );
+    }
+
+    /**
+     * Lay chi tiet don hang tu SePay de xac minh server-side (khong tin tham so tren URL).
+     */
+    public static function retrieveSepayOrder($invoiceNumber)
+    {
+        if (!self::sepayConfigured()) {
+            return null;
+        }
+
+        try {
+            return self::sepayClient()->orders()->retrieve((string) $invoiceNumber);
+        } catch (Throwable $exception) {
+            error_log('SePay order lookup failed: ' . $exception->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * Chuan hoa response chi tiet don hang cua SePay (co the nam trong khoa data).
+     */
+    public static function sepayOrderData($response)
+    {
+        if (!is_array($response)) {
+            return [];
+        }
+
+        return isset($response['data']) && is_array($response['data']) ? $response['data'] : $response;
+    }
+
+    public static function sepayTransactionReference(array $orderData)
+    {
+        $transactions = $orderData['transactions'] ?? [];
+        if (is_array($transactions) && !empty($transactions)) {
+            $first = reset($transactions);
+            if (is_array($first)) {
+                foreach (['transaction_id', 'id'] as $key) {
+                    if (!empty($first[$key])) {
+                        return (string) $first[$key];
+                    }
+                }
+            }
+        }
+
+        return (string) ($orderData['order_id'] ?? ($orderData['order_invoice_number'] ?? ''));
+    }
+
+    /**
+     * URL bat dau thanh toan. SePay co tich hop that; phuong thuc online khac
+     * (neu bat) dung cong demo local cho den khi cau hinh them cong tuong ung.
+     */
+    public static function startUrl(array $order)
+    {
+        $orderId = (int) ($order['id'] ?? 0);
+        $method = (string) ($order['payment_method'] ?? '');
+
+        if ($method === 'sepay' && self::sepayConfigured()) {
+            $token = self::accessToken($orderId, $order['user_id'] ?? null, 86400);
+
+            return url('payment/sepay?order=' . $orderId . '&token=' . rawurlencode($token));
+        }
+
+        return url('payment/gateway?order=' . $orderId);
     }
 
     private static function asciiText($text)
@@ -305,15 +385,5 @@ class PaymentService
         $normalized = normalize_search((string) $text);
 
         return $normalized !== '' ? $normalized : 'Thanh toan don hang';
-    }
-
-    private static function clientIp()
-    {
-        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
-        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
-            return '127.0.0.1';
-        }
-
-        return $ip;
     }
 }

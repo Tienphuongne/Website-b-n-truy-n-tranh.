@@ -37,9 +37,7 @@ class PaymentController extends BaseController
             ]);
             flash(
                 'warning',
-                ($order['payment_method'] ?? '') === 'vnpay' && !PaymentService::vnpayConfigured()
-                    ? 'Cong VNPAY chua duoc cau hinh. Vui long chon COD/chuyen khoan hoac lien he shop.'
-                    : 'Phuong thuc thanh toan nay chua duoc cau hinh. Vui long chon COD hoac chuyen khoan.'
+                'Phuong thuc thanh toan nay chua duoc cau hinh. Vui long chon COD hoac chuyen khoan.'
             );
             redirect($this->successUrl($order));
         }
@@ -84,6 +82,7 @@ class PaymentController extends BaseController
         }
 
         $title = 'Thanh toan don hang #' . (int) $order['id'];
+        $isDemo = true;
         $paymentToken = $token !== '' ? $token : PaymentService::accessToken($order['id'], $order['user_id'] ?? null);
         require PATH_VIEW . 'payment/gateway.php';
     }
@@ -92,7 +91,7 @@ class PaymentController extends BaseController
     {
         $this->requirePost();
         $order = $this->orderFromRequest(true);
-        $token = request_string($_POST, 'token');
+        $token = request_string($_POST, 'token', request_string($_POST, 'payment_token'));
         if (!$order || !PaymentService::isOnline($order['payment_method'])) {
             flash('danger', 'Khong tim thay don hang can thanh toan.');
             redirect('checkout');
@@ -115,7 +114,7 @@ class PaymentController extends BaseController
             redirect($this->successUrl($order));
         }
 
-        $outcome = request_string($_POST, 'outcome');
+        $outcome = request_string($_POST, 'outcome', request_string($_POST, 'result'));
         $paid = $outcome === 'success';
         $reference = strtoupper((string) $order['payment_method']) . '-DEMO-' . (int) $order['id'] . '-' . date('YmdHis');
 
@@ -151,92 +150,173 @@ class PaymentController extends BaseController
         }
     }
 
-    public function vnpayReturn()
+    public function sepayCheckout()
     {
-        $raw = $_GET;
-        $params = PaymentService::verifyVnpay($raw);
-        $orderId = PaymentService::orderIdFromTxnRef((string) ($raw['vnp_TxnRef'] ?? ''));
-        if ($params === null) {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_return_invalid_signature', null, [
-                'result_status' => 'invalid_signature',
-                'signature_valid' => 0,
-                'message' => 'Invalid VNPay signature',
-                'payload_excerpt' => $this->safePayloadExcerpt($raw),
-            ]);
-            flash('danger', 'Chu ky VNPay khong hop le. Giao dich bi tu choi.');
+        $order = $this->orderFromRequest();
+        if (!$order || ($order['payment_method'] ?? '') !== 'sepay') {
+            flash('danger', 'Khong tim thay don hang SePay can thanh toan.');
             redirect('checkout');
         }
 
-        $order = $orderId > 0 ? (new OrderModel())->getForPayment($orderId) : null;
-        if (!$order || ($order['payment_method'] ?? '') !== 'vnpay') {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_return_order_not_found', $order, [
-                'result_status' => 'order_not_found',
-                'signature_valid' => 1,
-                'message' => 'Order not found or payment method mismatch',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+        $token = request_string($_GET, 'token');
+        if (!$this->canAccess($order, $token)) {
+            http_response_code(403);
+            flash('warning', 'Vui long dang nhap dung tai khoan da dat don de thanh toan.');
+            redirect('login');
+        }
+        // Neu vao bang phien dang nhap (khong co token hop le), tao token moi de
+        // URL quay ve tu SePay van xac thuc duoc.
+        if (!PaymentService::verifyAccessToken($token, (int) $order['id'])) {
+            $token = PaymentService::accessToken((int) $order['id'], $order['user_id'] ?? null, 86400);
+        }
+
+        if (($order['status'] ?? '') === 'cancelled') {
+            flash('danger', 'Don hang da huy nen khong the thanh toan.');
+            redirect($this->ordersUrl());
+        }
+        if (($order['payment_status'] ?? '') === 'paid') {
+            flash('success', 'Don hang nay da duoc thanh toan.');
+            redirect($this->successUrl($order));
+        }
+        if (!PaymentService::sepayConfigured()) {
+            $this->logPayment((int) $order['id'], 'sepay', 'sepay_form_unavailable', $order, [
+                'result_status' => 'unavailable',
+                'message' => 'SePay is not configured',
             ]);
-            flash('danger', 'Khong tim thay don hang VNPay tuong ung.');
+            flash('warning', 'Cong SePay chua duoc cau hinh. Vui long chon COD/chuyen khoan hoac lien he shop.');
+            redirect($this->successUrl($order));
+        }
+
+        try {
+            $sepayFormHtml = PaymentService::sepayCheckoutFormHtml($order, $token);
+        } catch (Throwable $exception) {
+            error_log($exception->getMessage());
+            $this->logPayment((int) $order['id'], 'sepay', 'sepay_form_error', $order, [
+                'result_status' => 'error',
+                'message' => $exception->getMessage(),
+            ]);
+            flash('danger', 'Khong the tao cong thanh toan SePay. Vui long thu lai hoac chon phuong thuc khac.');
+            redirect($this->successUrl($order));
+        }
+
+        $this->logPayment((int) $order['id'], 'sepay', 'sepay_form', $order, [
+            'result_status' => 'redirect',
+            'message' => 'Showing SePay checkout form',
+        ]);
+
+        $paymentToken = $token !== '' ? $token : PaymentService::accessToken($order['id'], $order['user_id'] ?? null);
+        $title = 'Thanh toan SePay don hang #' . (int) $order['id'];
+        require PATH_VIEW . 'payment/sepay.php';
+    }
+
+    /**
+     * Trinh duyet quay ve tu SePay. Khong tin tham so URL: luon xac minh lai
+     * bang API chi tiet don hang cua SePay truoc khi ghi nhan thanh toan.
+     */
+    public function sepayReturn()
+    {
+        $orderId = filter_var($_GET['order'] ?? 0, FILTER_VALIDATE_INT) ?: 0;
+        $token = request_string($_GET, 'token');
+        $result = strtolower(request_string($_GET, 'result', 'success'));
+
+        $order = $orderId > 0 ? (new OrderModel())->getForPayment((int) $orderId) : null;
+        if (!$order || ($order['payment_method'] ?? '') !== 'sepay') {
+            flash('danger', 'Khong tim thay don hang SePay tuong ung.');
             redirect('checkout');
+        }
+        if (!$this->canAccess($order, $token)) {
+            http_response_code(403);
+            flash('warning', 'Phien thanh toan khong hop le. Vui long dang nhap lai.');
+            redirect('login');
         }
         if (($order['status'] ?? '') === 'cancelled') {
             flash('danger', 'Don hang da huy nen khong the ghi nhan thanh toan.');
-            redirect('checkout');
+            redirect($this->ordersUrl());
+        }
+        if (($order['payment_status'] ?? '') === 'paid') {
+            flash('success', 'Don hang nay da duoc thanh toan.');
+            redirect($this->successUrl($order));
         }
 
-        $amount = (int) round((float) $order['total_amount'] * 100);
-        if ((int) ($params['vnp_Amount'] ?? 0) !== $amount) {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_return_amount_mismatch', $order, [
+        if ($result !== 'success') {
+            $this->logPayment($orderId, 'sepay', 'sepay_return_cancelled', $order, [
+                'result_status' => $result === 'cancel' ? 'cancelled' : 'failed',
+                'message' => 'Customer returned from SePay without success',
+            ]);
+            flash(
+                'warning',
+                $result === 'cancel'
+                    ? 'Ban da huy thanh toan SePay. Don hang van duoc giu lai de ban thu lai.'
+                    : 'Thanh toan SePay chua hoan tat. Ban co the thu lai hoac chon phuong thuc khac.'
+            );
+            redirect($this->successUrl($order));
+        }
+
+        $response = PaymentService::retrieveSepayOrder(PaymentService::sepayInvoiceNumber($orderId));
+        if ($response === null) {
+            $this->logPayment($orderId, 'sepay', 'sepay_return_unverified', $order, [
+                'result_status' => 'unverified',
+                'message' => 'Could not verify order with SePay API; waiting for IPN',
+            ]);
+            flash('warning', 'Chua xac minh duoc giao dich SePay. He thong se cap nhat khi nhan duoc thong bao tu SePay.');
+            redirect($this->successUrl($order));
+        }
+
+        $payload = PaymentService::sepayOrderData($response);
+        $status = strtoupper((string) ($payload['order_status'] ?? ''));
+        $amount = (float) ($payload['order_amount'] ?? 0);
+        $transactionRef = PaymentService::sepayTransactionReference($payload);
+
+        if ($status !== 'CAPTURED') {
+            $this->logPayment($orderId, 'sepay', 'sepay_return_not_captured', $order, [
+                'result_status' => $status !== '' ? strtolower($status) : 'unknown',
+                'transaction_reference' => $transactionRef,
+                'message' => 'SePay order is not captured',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
+            ]);
+            flash('warning', 'Giao dich SePay chua hoan tat. Vui long thu lai hoac chon phuong thuc khac.');
+            redirect($this->successUrl($order));
+        }
+
+        if (abs($amount - (float) $order['total_amount']) > 0.01) {
+            $this->logPayment($orderId, 'sepay', 'sepay_return_amount_mismatch', $order, [
                 'result_status' => 'amount_mismatch',
-                'signature_valid' => 1,
                 'amount' => (float) $order['total_amount'],
-                'transaction_reference' => (string) ($params['vnp_TransactionNo'] ?? ($params['vnp_TxnRef'] ?? '')),
+                'transaction_reference' => $transactionRef,
                 'message' => 'Amount mismatch',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
             ]);
             flash('danger', 'So tien thanh toan khong khop voi don hang. Vui long lien he ho tro.');
-            redirect('checkout');
+            redirect($this->successUrl($order));
         }
-
-        $paid = (string) ($params['vnp_ResponseCode'] ?? '') === '00'
-            && (string) ($params['vnp_TransactionStatus'] ?? '00') === '00';
-        $transactionRef = (string) ($params['vnp_TransactionNo'] ?? ($params['vnp_TxnRef'] ?? ''));
 
         try {
             $newlyPaid = (new OrderModel())->markPaymentResult(
                 $orderId,
-                $paid,
+                true,
                 $transactionRef,
-                'VNPay return',
-                'vnpay',
+                'SePay return',
+                'sepay',
                 (float) $order['total_amount']
             );
-            $this->logPayment($orderId, 'vnpay', 'vnpay_return', $order, [
-                'result_status' => $paid ? ($newlyPaid ? 'paid' : 'already_paid') : 'failed',
-                'signature_valid' => 1,
+            $this->logPayment($orderId, 'sepay', 'sepay_return', $order, [
+                'result_status' => $newlyPaid ? 'paid' : 'already_paid',
                 'transaction_reference' => $transactionRef,
-                'message' => 'VNPay return processed',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+                'message' => 'SePay return verified with API',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
             ]);
-
-            if ($paid) {
-                if ($newlyPaid) {
-                    MailService::paymentSuccess($orderId, $transactionRef);
-                    MailService::paymentReceived($orderId, $transactionRef);
-                }
-                unset($_SESSION['payment_access'][$orderId]);
-                flash('success', 'Thanh toan VNPay thanh cong. Don hang da duoc xac nhan.');
-                redirect($this->successUrl($order));
+            if ($newlyPaid) {
+                MailService::paymentSuccess($orderId, $transactionRef);
+                MailService::paymentReceived($orderId, $transactionRef);
             }
-
-            flash('warning', 'Giao dich VNPay chua thanh cong. Vui long thu lai hoac chon phuong thuc khac.');
+            unset($_SESSION['payment_access'][$orderId]);
+            flash('success', 'Thanh toan SePay thanh cong. Don hang da duoc xac nhan.');
             redirect($this->successUrl($order));
         } catch (DomainException | PDOException | RuntimeException $exception) {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_return_error', $order, [
+            $this->logPayment($orderId, 'sepay', 'sepay_return_error', $order, [
                 'result_status' => 'error',
-                'signature_valid' => 1,
                 'transaction_reference' => $transactionRef,
                 'message' => $exception->getMessage(),
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
             ]);
             flash(
                 'danger',
@@ -244,109 +324,140 @@ class PaymentController extends BaseController
                     ? $exception->getMessage()
                     : $this->reportDatabaseFailure($exception)
             );
-            redirect('checkout');
+            redirect($this->successUrl($order));
         }
     }
 
     /**
-     * IPN cho VNPay server-to-server. Luon tra JSON theo ma VNPay.
+     * IPN server-to-server cua SePay Payment Gateway.
+     * Xac thuc header X-Secret-Key, doi chieu so tien va cap nhat don idempotent.
      */
-    public function vnpayIpn()
+    public function sepayIpn()
     {
         header('Content-Type: application/json; charset=utf-8');
-        $raw = $_GET;
-        if (empty($raw['vnp_SecureHash']) && !empty($_POST)) {
-            $raw = $_POST;
-        }
-        $params = PaymentService::verifyVnpay($raw);
-        $orderId = PaymentService::orderIdFromTxnRef((string) ($raw['vnp_TxnRef'] ?? ''));
 
-        if ($params === null) {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn_invalid_signature', null, [
-                'result_status' => 'invalid_signature',
-                'signature_valid' => 0,
-                'message' => 'Invalid VNPay signature',
-                'payload_excerpt' => $this->safePayloadExcerpt($raw),
-            ]);
-            echo json_encode(['RspCode' => '97', 'Message' => 'Invalid signature']);
+        if (!PaymentService::sepayConfigured()) {
+            http_response_code(503);
+            echo json_encode(['success' => false, 'message' => 'SePay is not configured']);
             exit;
         }
 
+        $secret = PaymentService::sepayIpnSecret();
+        $provided = (string) ($_SERVER['HTTP_X_SECRET_KEY'] ?? '');
+        if ($secret === '' || $provided === '' || !hash_equals($secret, $provided)) {
+            $this->logPayment(0, 'sepay', 'sepay_ipn_unauthorized', null, [
+                'result_status' => 'invalid_secret',
+                'message' => 'Invalid X-Secret-Key',
+            ]);
+            http_response_code(401);
+            echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+            exit;
+        }
+
+        $rawBody = file_get_contents('php://input');
+        $payload = json_decode((string) $rawBody, true);
+        if (!is_array($payload)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Invalid JSON']);
+            exit;
+        }
+
+        $notificationType = strtoupper((string) ($payload['notification_type'] ?? ''));
+        $orderData = is_array($payload['order'] ?? null) ? $payload['order'] : [];
+        $transaction = is_array($payload['transaction'] ?? null) ? $payload['transaction'] : [];
+        $invoice = (string) ($orderData['order_invoice_number'] ?? '');
+        $orderId = PaymentService::orderIdFromSepayInvoice($invoice);
         $order = $orderId > 0 ? (new OrderModel())->getForPayment($orderId) : null;
-        if (!$order || ($order['payment_method'] ?? '') !== 'vnpay') {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn_order_not_found', $order, [
+
+        if (!$order || ($order['payment_method'] ?? '') !== 'sepay') {
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_order_not_found', null, [
                 'result_status' => 'order_not_found',
-                'signature_valid' => 1,
-                'message' => 'Order not found or payment method mismatch',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+                'message' => 'Order not found for invoice ' . limit_text($invoice, 100),
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
             ]);
-            echo json_encode(['RspCode' => '01', 'Message' => 'Order not found']);
+            // Tra 200 de SePay khong gui lai mot thong bao khong the xu ly.
+            echo json_encode(['success' => true, 'message' => 'Order not found']);
             exit;
         }
 
-        $amount = (int) round((float) $order['total_amount'] * 100);
-        if ((int) ($params['vnp_Amount'] ?? 0) !== $amount) {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn_amount_mismatch', $order, [
+        if ($notificationType === 'TRANSACTION_VOID') {
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_void', $order, [
+                'result_status' => 'void',
+                'transaction_reference' => (string) ($transaction['transaction_id'] ?? ($transaction['id'] ?? '')),
+                'message' => 'SePay transaction voided',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
+            ]);
+            echo json_encode(['success' => true]);
+            exit;
+        }
+
+        if ($notificationType !== 'ORDER_PAID') {
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_ignored', $order, [
+                'result_status' => strtolower($notificationType) ?: 'unknown',
+                'message' => 'Notification type ignored',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
+            ]);
+            echo json_encode(['success' => true]);
+            exit;
+        }
+
+        $status = strtoupper((string) ($orderData['order_status'] ?? ''));
+        $transactionStatus = strtoupper((string) ($transaction['transaction_status'] ?? ''));
+        $amount = (float) ($orderData['order_amount'] ?? ($transaction['transaction_amount'] ?? 0));
+        $transactionRef = (string) ($transaction['transaction_id'] ?? ($transaction['id'] ?? $invoice));
+
+        if (($status !== '' && $status !== 'CAPTURED') || ($transactionStatus !== '' && $transactionStatus !== 'APPROVED')) {
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_not_approved', $order, [
+                'result_status' => strtolower($status ?: $transactionStatus),
+                'transaction_reference' => $transactionRef,
+                'message' => 'SePay notification is not an approved payment',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
+            ]);
+            echo json_encode(['success' => true, 'message' => 'Not an approved payment']);
+            exit;
+        }
+
+        if (abs($amount - (float) $order['total_amount']) > 0.01) {
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_amount_mismatch', $order, [
                 'result_status' => 'amount_mismatch',
-                'signature_valid' => 1,
-                'transaction_reference' => (string) ($params['vnp_TransactionNo'] ?? ($params['vnp_TxnRef'] ?? '')),
+                'amount' => (float) $order['total_amount'],
+                'transaction_reference' => $transactionRef,
                 'message' => 'Amount mismatch',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
             ]);
-            echo json_encode(['RspCode' => '04', 'Message' => 'Invalid amount']);
+            echo json_encode(['success' => true, 'message' => 'Amount mismatch recorded']);
             exit;
         }
-
-        if (($order['payment_status'] ?? '') === 'paid') {
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn_already_paid', $order, [
-                'result_status' => 'already_paid',
-                'signature_valid' => 1,
-                'transaction_reference' => (string) ($params['vnp_TransactionNo'] ?? ($params['vnp_TxnRef'] ?? '')),
-                'message' => 'Already confirmed',
-            ]);
-            echo json_encode(['RspCode' => '02', 'Message' => 'Order already confirmed']);
-            exit;
-        }
-        if (($order['status'] ?? '') === 'cancelled') {
-            echo json_encode(['RspCode' => '02', 'Message' => 'Order cancelled']);
-            exit;
-        }
-
-        $paid = (string) ($params['vnp_ResponseCode'] ?? '') === '00'
-            && (string) ($params['vnp_TransactionStatus'] ?? '00') === '00';
-        $transactionRef = (string) ($params['vnp_TransactionNo'] ?? ($params['vnp_TxnRef'] ?? ''));
 
         try {
             $newlyPaid = (new OrderModel())->markPaymentResult(
                 $orderId,
-                $paid,
+                true,
                 $transactionRef,
-                'VNPay IPN',
-                'vnpay',
+                'SePay IPN',
+                'sepay',
                 (float) $order['total_amount']
             );
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn', $order, [
-                'result_status' => $paid ? ($newlyPaid ? 'paid' : 'already_paid') : 'failed',
-                'signature_valid' => 1,
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn', $order, [
+                'result_status' => $newlyPaid ? 'paid' : 'already_paid',
                 'transaction_reference' => $transactionRef,
-                'message' => 'VNPay IPN processed',
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
+                'message' => 'SePay IPN processed',
+                'payload_excerpt' => $this->safePayloadExcerpt($payload),
             ]);
-            if ($paid && $newlyPaid) {
+            if ($newlyPaid) {
                 MailService::paymentSuccess($orderId, $transactionRef);
                 MailService::paymentReceived($orderId, $transactionRef);
             }
-            echo json_encode(['RspCode' => '00', 'Message' => 'Confirm Success']);
+            echo json_encode(['success' => true]);
         } catch (Throwable $exception) {
             error_log($exception->getMessage());
-            $this->logPayment($orderId, 'vnpay', 'vnpay_ipn_error', $order, [
+            $this->logPayment($orderId, 'sepay', 'sepay_ipn_error', $order, [
                 'result_status' => 'error',
-                'signature_valid' => 1,
                 'transaction_reference' => $transactionRef,
                 'message' => $exception->getMessage(),
-                'payload_excerpt' => $this->safePayloadExcerpt($params),
             ]);
-            echo json_encode(['RspCode' => '99', 'Message' => 'Unknown error']);
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Could not process payment']);
         }
         exit;
     }
