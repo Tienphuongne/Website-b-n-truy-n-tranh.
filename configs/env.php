@@ -2,6 +2,8 @@
 
 define('PATH_ROOT',         __DIR__ . '/../');
 
+date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'Asia/Ho_Chi_Minh');
+
 // Nạp biến từ file .env. Biến đã có trong môi trường (vd. SetEnv của Apache)
 // luôn được ưu tiên, nên cấu hình hosting không bị ghi đè.
 $dotenvPath = PATH_ROOT . '.env';

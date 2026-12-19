@@ -139,6 +139,8 @@ $orderOverdueCount = (int) ($resource['overdue_count'] ?? 0);
                     $displayValue = $row['discount_type'] === 'fixed' ? $formatCurrency($value) : $formatPercent($value);
                 } elseif (in_array($column, ['sale_price', 'total_amount'], true)) {
                     $displayValue = $formatCurrency($value);
+                } elseif (in_array($column, ['starts_at', 'ends_at'], true) && $value !== null) {
+                    $displayValue = date('d/m/Y H:i', strtotime((string) $value));
                 } else {
                     $displayValue = $valueLabels[$resourceKey][$column][(string) $value] ?? $value;
                 }

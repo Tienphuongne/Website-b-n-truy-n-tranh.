@@ -563,7 +563,25 @@ class AdminModel extends BaseModel
                 throw new DomainException('Giá trị "' . $field['label'] . '" không hợp lệ.');
             }
             if ($field['type'] === 'datetime-local') {
-                $value = $value === '' ? null : str_replace('T', ' ', $value) . ':00';
+                if ($value === '') {
+                    $value = null;
+                } else {
+                    $date = DateTimeImmutable::createFromFormat(
+                        str_contains($value, ':') && strlen(substr($value, strpos($value, ':') + 1)) === 2
+                            ? '!Y-m-d\TH:i'
+                            : '!Y-m-d\TH:i:s',
+                        $value,
+                        new DateTimeZone('Asia/Ho_Chi_Minh')
+                    );
+                    $errors = DateTimeImmutable::getLastErrors();
+                    if (
+                        !$date
+                        || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+                    ) {
+                        throw new DomainException('Trường "' . $field['label'] . '" cần là thời gian hợp lệ.');
+                    }
+                    $value = $date->format('Y-m-d H:i:s');
+                }
             }
             if ($field['type'] === 'number' && $value === '') {
                 $value = array_key_exists('default', $field) ? $field['default'] : null;

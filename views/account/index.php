@@ -579,7 +579,9 @@
                             $promotionLabel = $promotion['discount_type'] === 'percent'
                                 ? rtrim(rtrim(number_format((float) $promotion['discount_value'], 1, '.', ''), '0'), '.') . '%'
                                 : number_format((float) $promotion['discount_value'], 0, ',', '.') . '₫';
-                            $endDate = !empty($promotion['ends_at']) ? date('d/m/Y', strtotime((string) $promotion['ends_at'])) : 'Không giới hạn';
+                            $endDate = !empty($promotion['ends_at'])
+                                ? date('d/m/Y H:i', strtotime((string) $promotion['ends_at']))
+                                : 'Không giới hạn';
                             ?>
                             <article class="account-promotion-card">
                                 <div class="account-promotion-value"><?= e($promotionLabel) ?></div>
